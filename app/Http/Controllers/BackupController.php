@@ -5,191 +5,328 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use App\Models\Product;
-use App\Models\Category;
-use App\Models\Customer;
-use App\Models\Sale;
-use App\Models\Order;
-use App\Models\OrderItem;
-use App\Models\Expense;
-use App\Models\PurchaseOrder;
-use App\Models\PurchaseOrderItem;
-use App\Models\StoreSetting;
-use App\Models\InvoiceSetting;
-use App\Models\Staff;
+use Illuminate\Support\Facades\Schema;
 
 class BackupController extends Controller
 {
+    /**
+     * Export complete database as .sql file
+     */
     public function export()
     {
-        $userId = Auth::id();
-        $user = Auth::user();
+        $dbName = env('DB_DATABASE', 'mobipos');
+        $fileName = 'mobipos_backup_' . date('Y_m_d_H_i_s') . '.sql';
 
-        $data = [
-            'user' => DB::table('users')->where('id', $userId)->first(),
-            'products' => DB::table('products')->where('user_id', $userId)->get(),
-            'categories' => DB::table('categories')->where('user_id', $userId)->get(),
-            'customers' => DB::table('customers')->where('user_id', $userId)->get(),
-            'sales' => DB::table('sales')->where('user_id', $userId)->get(),
-            'orders' => DB::table('orders')->where('user_id', $userId)->get(),
-            'expenses' => DB::table('expenses')->where('user_id', $userId)->get(),
-            'purchase_orders' => DB::table('purchase_orders')->where('user_id', $userId)->get(),
-            'store_settings' => DB::table('store_settings')->where('user_id', $userId)->get(),
-            'invoice_settings' => DB::table('invoice_settings')->where('user_id', $userId)->get(),
-            'staff' => DB::table('staff')->where('user_id', $userId)->get(),
-        ];
+        $dumpOutput = $this->runMysqldump($dbName);
 
-        $orderIds = $data['orders']->pluck('id');
-        $data['order_items'] = DB::table('order_items')->whereIn('order_id', $orderIds)->get();
+        if (empty($dumpOutput)) {
+            $dumpOutput = $this->generatePhpSqlDump();
+        }
 
-        $poIds = $data['purchase_orders']->pluck('id');
-        $data['purchase_order_items'] = DB::table('purchase_order_items')->whereIn('purchase_order_id', $poIds)->get();
-
-        $storeName = preg_replace('/[^A-Za-z0-9_]/', '_', $user->name);
-        $fileName = 'Store_' . $storeName . '_' . date('Y_m_d_H_i_s') . '.json';
-
-        return response()->json($data)->withHeaders([
+        return response($dumpOutput, 200, [
+            'Content-Type'        => 'application/sql',
             'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
         ]);
     }
 
+    /**
+     * Restore database from uploaded .sql or .json backup file
+     */
     public function import(Request $request)
     {
         $request->validate([
             'backup_file' => 'required|file',
         ]);
 
-        $fileContent = file_get_contents($request->file('backup_file')->getRealPath());
-        $data = json_decode($fileContent, true);
+        $file = $request->file('backup_file');
+        $extension = strtolower($file->getClientOriginalExtension());
+        $fileContent = file_get_contents($file->getRealPath());
 
+        if ($extension === 'sql') {
+            try {
+                $isMysql = DB::getDriverName() === 'mysql';
+                if ($isMysql) {
+                    DB::unprepared("SET FOREIGN_KEY_CHECKS=0;\n" . $fileContent . "\nSET FOREIGN_KEY_CHECKS=1;");
+                } else {
+                    DB::unprepared("PRAGMA foreign_keys = OFF;\n" . $fileContent . "\nPRAGMA foreign_keys = ON;");
+                }
+                return response()->json(['message' => 'SQL Backup restored successfully.']);
+            } catch (\Throwable $e) {
+                return response()->json(['message' => 'Failed to restore SQL backup: ' . $e->getMessage()], 500);
+            }
+        }
+
+        // Fallback for legacy .json backup files
+        $data = json_decode($fileContent, true);
         if (!$data || !is_array($data)) {
             return response()->json(['message' => 'Invalid backup file format.'], 400);
         }
 
         $userId = Auth::id();
+        $isMysql = DB::getDriverName() === 'mysql';
 
-        DB::beginTransaction();
         try {
-            $orderIds = Order::where('user_id', $userId)->pluck('id');
-            OrderItem::whereIn('order_id', $orderIds)->delete();
-            
-            $poIds = PurchaseOrder::where('user_id', $userId)->pluck('id');
-            PurchaseOrderItem::whereIn('purchase_order_id', $poIds)->delete();
+            if ($isMysql) {
+                DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+            } else {
+                DB::statement('PRAGMA foreign_keys = OFF;');
+            }
 
-            Product::where('user_id', $userId)->delete();
-            Category::where('user_id', $userId)->delete();
-            Customer::where('user_id', $userId)->delete();
-            Sale::where('user_id', $userId)->delete();
-            Order::where('user_id', $userId)->delete();
-            Expense::where('user_id', $userId)->delete();
-            PurchaseOrder::where('user_id', $userId)->delete();
-            StoreSetting::where('user_id', $userId)->delete();
-            InvoiceSetting::where('user_id', $userId)->delete();
-            Staff::where('user_id', $userId)->delete();
+            DB::beginTransaction();
 
-            if (!empty($data['categories'])) DB::table('categories')->insert($data['categories']);
-            if (!empty($data['customers'])) DB::table('customers')->insert($data['customers']);
-            if (!empty($data['products'])) DB::table('products')->insert($data['products']);
-            if (!empty($data['sales'])) DB::table('sales')->insert($data['sales']);
-            if (!empty($data['orders'])) DB::table('orders')->insert($data['orders']);
-            if (!empty($data['order_items'])) DB::table('order_items')->insert($data['order_items']);
-            if (!empty($data['expenses'])) DB::table('expenses')->insert($data['expenses']);
-            if (!empty($data['purchase_orders'])) DB::table('purchase_orders')->insert($data['purchase_orders']);
-            if (!empty($data['purchase_order_items'])) DB::table('purchase_order_items')->insert($data['purchase_order_items']);
-            if (!empty($data['store_settings'])) DB::table('store_settings')->insert($data['store_settings']);
-            if (!empty($data['invoice_settings'])) DB::table('invoice_settings')->insert($data['invoice_settings']);
-            if (!empty($data['staff'])) DB::table('staff')->insert($data['staff']);
+            $this->cleanUserData($userId);
+            $this->insertBackupData($data, $userId);
 
             DB::commit();
 
             return response()->json(['message' => 'Backup restored successfully.']);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
             return response()->json(['message' => 'Failed to restore backup: ' . $e->getMessage()], 500);
+        } finally {
+            if ($isMysql) {
+                DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+            } else {
+                DB::statement('PRAGMA foreign_keys = ON;');
+            }
         }
     }
 
+    /**
+     * Restore backup from the login page (Public)
+     */
     public function importPublic(Request $request)
     {
         $request->validate([
             'backup_file' => 'required|file',
         ]);
 
-        $fileContent = file_get_contents($request->file('backup_file')->getRealPath());
-        $data = json_decode($fileContent, true);
+        $file = $request->file('backup_file');
+        $extension = strtolower($file->getClientOriginalExtension());
+        $fileContent = file_get_contents($file->getRealPath());
 
-        if (!$data || !is_array($data) || empty($data['user'])) {
-            return response()->json(['message' => 'Invalid backup file format or missing user data. Please ensure you export a fresh backup.'], 400);
+        if ($extension === 'sql') {
+            try {
+                $isMysql = DB::getDriverName() === 'mysql';
+                if ($isMysql) {
+                    DB::unprepared("SET FOREIGN_KEY_CHECKS=0;\n" . $fileContent . "\nSET FOREIGN_KEY_CHECKS=1;");
+                } else {
+                    DB::unprepared("PRAGMA foreign_keys = OFF;\n" . $fileContent . "\nPRAGMA foreign_keys = ON;");
+                }
+
+                $user = \App\Models\User::first();
+                if ($user) {
+                    Auth::login($user);
+                }
+
+                return response()->json(['message' => 'SQL Backup restored and logged in successfully.']);
+            } catch (\Throwable $e) {
+                return response()->json(['message' => 'Failed to restore SQL backup: ' . $e->getMessage()], 500);
+            }
         }
 
-        DB::beginTransaction();
+        $data = json_decode($fileContent, true);
+        if (!$data || !is_array($data) || empty($data['user'])) {
+            return response()->json(['message' => 'Invalid backup file format or missing user data.'], 400);
+        }
+
+        $isMysql = DB::getDriverName() === 'mysql';
+
         try {
-            // Restore User
+            if ($isMysql) {
+                DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+            } else {
+                DB::statement('PRAGMA foreign_keys = OFF;');
+            }
+
+            DB::beginTransaction();
+
             $userData = (array)$data['user'];
-            
-            // Unset ID so we can insert/update safely if email matches or just insert
             $existingUser = \App\Models\User::where('email', $userData['email'])->first();
+
             if ($existingUser) {
                 $userId = $existingUser->id;
-                // Update password and name from backup
                 $existingUser->update([
-                    'name' => $userData['name'],
-                    'password' => $userData['password'], // hashed password
+                    'name'     => $userData['name'],
+                    'password' => $userData['password'],
                 ]);
             } else {
-                // If user doesn't exist, we should probably keep their original ID if possible, 
-                // but auto-increment might conflict. It's safer to just insert and let it auto-increment, 
-                // but wait! All related tables in the JSON have `user_id` pointing to the old ID!
-                // So we MUST preserve the `id` from the JSON to keep relationships intact, OR update all related data.
-                // It is simpler to just insert the user with the exact ID, assuming it's available.
-                // If there's an ID conflict, we'll try to insert anyway and if it fails due to PK, we'll have to assign a new ID.
-                // Since this is a "new software install", the users table should be empty or won't conflict.
                 DB::table('users')->insert($userData);
-                $userId = $userData['id'];
+                $userId = $userData['id'] ?? DB::getPdo()->lastInsertId();
             }
 
-            // Delete existing records for this user to replace with backup
-            $orderIds = Order::where('user_id', $userId)->pluck('id');
-            OrderItem::whereIn('order_id', $orderIds)->delete();
-            
-            $poIds = PurchaseOrder::where('user_id', $userId)->pluck('id');
-            PurchaseOrderItem::whereIn('purchase_order_id', $poIds)->delete();
-
-            Product::where('user_id', $userId)->delete();
-            Category::where('user_id', $userId)->delete();
-            Customer::where('user_id', $userId)->delete();
-            Sale::where('user_id', $userId)->delete();
-            Order::where('user_id', $userId)->delete();
-            Expense::where('user_id', $userId)->delete();
-            PurchaseOrder::where('user_id', $userId)->delete();
-            StoreSetting::where('user_id', $userId)->delete();
-            InvoiceSetting::where('user_id', $userId)->delete();
-            Staff::where('user_id', $userId)->delete();
-
-            // Insert backup data
-            // We must update the user_id in all records to the $userId just in case the user was assigned a new ID (though we used the original ID above).
-            $tables = ['categories', 'customers', 'products', 'sales', 'orders', 'expenses', 'purchase_orders', 'store_settings', 'invoice_settings', 'staff'];
-            foreach ($tables as $table) {
-                if (!empty($data[$table])) {
-                    foreach ($data[$table] as &$row) {
-                        if (isset($row['user_id'])) $row['user_id'] = $userId;
-                    }
-                    DB::table($table)->insert($data[$table]);
-                }
-            }
-            if (!empty($data['order_items'])) DB::table('order_items')->insert($data['order_items']);
-            if (!empty($data['purchase_order_items'])) DB::table('purchase_order_items')->insert($data['purchase_order_items']);
+            $this->cleanUserData($userId);
+            $this->insertBackupData($data, $userId);
 
             DB::commit();
 
-            // Login the user
             $user = \App\Models\User::find($userId);
-            Auth::login($user);
+            if ($user) {
+                Auth::login($user);
+            }
 
             return response()->json(['message' => 'Backup restored and logged in successfully.']);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
             return response()->json(['message' => 'Failed to restore backup: ' . $e->getMessage()], 500);
+        } finally {
+            if ($isMysql) {
+                DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+            } else {
+                DB::statement('PRAGMA foreign_keys = ON;');
+            }
+        }
+    }
+
+    private function runMysqldump($dbName)
+    {
+        $mysqldumpPaths = [
+            'mysqldump',
+            'C:\\xampp\\mysql\\bin\\mysqldump.exe',
+            'D:\\xampp\\mysql\\bin\\mysqldump.exe',
+        ];
+
+        $user = env('DB_USERNAME', 'root');
+        $pass = env('DB_PASSWORD', '');
+        $host = env('DB_HOST', '127.0.0.1');
+        $port = env('DB_PORT', '3306');
+        $passPart = !empty($pass) ? " -p\"$pass\"" : "";
+
+        foreach ($mysqldumpPaths as $path) {
+            $cmd = "\"$path\" -h $host -P $port -u $user$passPart $dbName 2>NUL";
+            $output = @shell_exec($cmd);
+            if (!empty($output) && strpos($output, 'CREATE TABLE') !== false) {
+                return $output;
+            }
+        }
+
+        return null;
+    }
+
+    private function generatePhpSqlDump()
+    {
+        $tables = DB::select('SHOW TABLES');
+        $dbName = env('DB_DATABASE', 'mobipos');
+        $tableKey = 'Tables_in_' . $dbName;
+
+        $sql = "-- MobiPOS SQL Dump (Generated by PHP)\n";
+        $sql .= "-- Generated at: " . date('Y-m-d H:i:s') . "\n";
+        $sql .= "SET FOREIGN_KEY_CHECKS=0;\n\n";
+
+        foreach ($tables as $tObj) {
+            $tbl = isset($tObj->$tableKey) ? $tObj->$tableKey : array_values((array)$tObj)[0];
+
+            $createTable = DB::select("SHOW CREATE TABLE `$tbl`");
+            $createSql = isset($createTable[0]->{'Create Table'}) ? $createTable[0]->{'Create Table'} : array_values((array)$createTable[0])[1];
+
+            $sql .= "DROP TABLE IF EXISTS `$tbl`;\n";
+            $sql .= $createSql . ";\n\n";
+
+            $rows = DB::table($tbl)->get();
+            if ($rows->count() > 0) {
+                foreach ($rows->chunk(100) as $chunk) {
+                    $values = [];
+                    foreach ($chunk as $row) {
+                        $rowArr = (array)$row;
+                        $escapedValues = array_map(function ($val) {
+                            if (is_null($val)) return 'NULL';
+                            return "'" . addslashes((string)$val) . "'";
+                        }, array_values($rowArr));
+                        $values[] = "(" . implode(', ', $escapedValues) . ")";
+                    }
+                    $sql .= "INSERT INTO `$tbl` VALUES\n" . implode(",\n", $values) . ";\n\n";
+                }
+            }
+        }
+
+        $sql .= "SET FOREIGN_KEY_CHECKS=1;\n";
+        return $sql;
+    }
+
+    private function cleanUserData($userId)
+    {
+        $orderIds = DB::table('orders')->where('user_id', $userId)->pluck('id');
+        DB::table('order_items')->whereIn('order_id', $orderIds)->delete();
+
+        if (Schema::hasTable('installments')) {
+            $instIds = DB::table('installments')->where('user_id', $userId)->pluck('id');
+            if (Schema::hasTable('installment_payments')) {
+                DB::table('installment_payments')->whereIn('installment_id', $instIds)->delete();
+            }
+            DB::table('installments')->where('user_id', $userId)->delete();
+        }
+
+        $prodIds = DB::table('products')->where('user_id', $userId)->pluck('id');
+        if (Schema::hasTable('product_stock_units')) {
+            DB::table('product_stock_units')->whereIn('product_id', $prodIds)->delete();
+        }
+        if (Schema::hasTable('product_variations')) {
+            DB::table('product_variations')->whereIn('product_id', $prodIds)->delete();
+        }
+        if (Schema::hasTable('product_addon_prices')) {
+            DB::table('product_addon_prices')->whereIn('product_id', $prodIds)->delete();
+        }
+
+        $poIds = DB::table('purchase_orders')->where('user_id', $userId)->pluck('id');
+        DB::table('purchase_order_items')->whereIn('purchase_order_id', $poIds)->delete();
+
+        if (Schema::hasTable('customer_ledgers')) {
+            DB::table('customer_ledgers')->where('user_id', $userId)->delete();
+        }
+
+        $directTables = [
+            'customers', 'products', 'variations', 'addons', 'categories',
+            'sales', 'orders', 'expenses', 'purchase_orders',
+            'store_settings', 'invoice_settings', 'staff'
+        ];
+
+        foreach ($directTables as $table) {
+            if (Schema::hasTable($table)) {
+                DB::table($table)->where('user_id', $userId)->delete();
+            }
+        }
+    }
+
+    private function insertBackupData(array $data, $userId)
+    {
+        $directTables = [
+            'categories', 'variations', 'addons', 'customers',
+            'products', 'sales', 'orders', 'expenses', 'purchase_orders',
+            'store_settings', 'invoice_settings', 'staff',
+            'installments', 'customer_ledgers'
+        ];
+
+        foreach ($directTables as $table) {
+            if (!empty($data[$table]) && Schema::hasTable($table)) {
+                $rows = $data[$table];
+                foreach ($rows as &$row) {
+                    if (is_array($row) && array_key_exists('user_id', $row)) {
+                        $row['user_id'] = $userId;
+                    }
+                }
+                $this->chunkInsert($table, $rows);
+            }
+        }
+
+        $childTables = [
+            'order_items', 'product_stock_units', 'product_variations',
+            'product_addon_prices', 'installment_payments', 'purchase_order_items'
+        ];
+
+        foreach ($childTables as $table) {
+            if (!empty($data[$table]) && Schema::hasTable($table)) {
+                $this->chunkInsert($table, $data[$table]);
+            }
+        }
+    }
+
+    private function chunkInsert($table, array $rows)
+    {
+        foreach (array_chunk($rows, 50) as $chunk) {
+            $chunkData = array_map(function ($item) {
+                return (array) $item;
+            }, $chunk);
+            DB::table($table)->insert($chunkData);
         }
     }
 }

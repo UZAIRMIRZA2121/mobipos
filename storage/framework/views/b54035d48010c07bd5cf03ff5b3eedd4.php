@@ -1,2 +1,0 @@
-<img src="<?php echo e(asset('assets/logo/main-logo.png')); ?>" <?php echo e($attributes); ?> alt="MobiPos Logo">
-<?php /**PATH C:\xampp\htdocs\mobipos\resources\views\components\application-logo.blade.php ENDPATH**/ ?>
