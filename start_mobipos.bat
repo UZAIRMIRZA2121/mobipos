@@ -1,6 +1,12 @@
 @echo off
 cd /d "%~dp0"
 
+echo Checking storage link...
+if not exist "public\storage\logos" (
+    rmdir /s /q "public\storage" 2>NUL
+    php artisan storage:link
+)
+
 echo Starting MobiPOS Server...
 start /B php artisan serve
 
