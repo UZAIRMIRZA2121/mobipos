@@ -3,3 +3,6 @@
 .env.backup
 .env.production
 .env.*.local
+
+# Symlink to storage/app/public, created on each machine with: php artisan storage:link
+/public/storage
