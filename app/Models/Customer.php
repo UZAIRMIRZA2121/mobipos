@@ -12,6 +12,7 @@ class Customer extends Model
         'address',
         'user_id',
         'cnic_number',
+        'photo',
         'cnic_front',
         'cnic_back',
         'agreements_images',

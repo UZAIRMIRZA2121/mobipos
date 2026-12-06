@@ -307,6 +307,13 @@
         <div class="form-group"><label>Phone *</label><input type="text" id="custPhone" class="input"/></div>
         <div class="form-group"><label>CNIC Number</label><input type="text" id="custCnicNumber" class="input" placeholder="e.g. 12345-1234567-1"/></div>
         <div class="form-group">
+          <label>Customer Photo</label>
+          <div style="display:flex; gap:6px; align-items:stretch;">
+            <input type="file" id="custPhoto" class="input" accept="image/*" style="flex:1; min-width:0;" onchange="renderPendingCustFiles('custPhoto')"/>
+            <button type="button" class="btn btn-ghost" onclick="openCameraCapture('custPhoto', false, 'Customer Photo', 'user')" title="Take photo with camera" style="padding:0 12px; flex-shrink:0;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg></button>
+          </div>
+          <div id="custPhotoList" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;"></div>
+          <div id="custPhotoPending" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;"></div>
         </div>
         <div class="form-group">
           <label>CNIC Front</label>

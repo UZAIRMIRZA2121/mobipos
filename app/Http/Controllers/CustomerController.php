@@ -41,6 +41,7 @@ class CustomerController extends Controller
                     return $query->where('user_id', Auth::id());
                 })
             ],
+            'photo' => 'nullable|image|max:2048',
             'cnic_front' => 'nullable|image|max:2048',
             'cnic_back' => 'nullable|image|max:2048',
             'agreements_images.*' => 'nullable|image|max:2048',
@@ -51,6 +52,9 @@ class CustomerController extends Controller
 
         $validated['user_id'] = Auth::id();
 
+        if ($request->hasFile('photo')) {
+            $validated['photo'] = $request->file('photo')->store('customers', 'public');
+        }
         if ($request->hasFile('cnic_front')) {
             $validated['cnic_front'] = $request->file('cnic_front')->store('cnic', 'public');
         }
@@ -96,6 +100,7 @@ class CustomerController extends Controller
                     return $query->where('user_id', Auth::id());
                 })->ignore($customer->id)
             ],
+            'photo' => 'nullable|image|max:2048',
             'cnic_front' => 'nullable|image|max:2048',
             'cnic_back' => 'nullable|image|max:2048',
             'agreements_images.*' => 'nullable|image|max:2048',
@@ -103,6 +108,13 @@ class CustomerController extends Controller
             'phone.unique' => 'This phone number already exists.',
             'cnic_number.unique' => 'This CNIC already exists.',
         ]);
+
+        if ($request->hasFile('photo')) {
+            if ($customer->photo) {
+                Storage::disk('public')->delete($customer->photo);
+            }
+            $validated['photo'] = $request->file('photo')->store('customers', 'public');
+        }
 
         if ($request->hasFile('cnic_front')) {
             if ($customer->cnic_front) {
@@ -152,6 +164,9 @@ class CustomerController extends Controller
             return response()->json(['message' => 'Cannot delete customer because they have an outstanding balance (PKR ' . number_format($balance, 2) . '). Please settle the account first.'], 422);
         }
 
+        if ($customer->photo) {
+            Storage::disk('public')->delete($customer->photo);
+        }
         if ($customer->cnic_front) {
             Storage::disk('public')->delete($customer->cnic_front);
         }
@@ -198,6 +213,9 @@ class CustomerController extends Controller
         } elseif ($type === 'back' && $customer->cnic_back) {
             Storage::disk('public')->delete($customer->cnic_back);
             $customer->update(['cnic_back' => null]);
+        } elseif ($type === 'photo' && $customer->photo) {
+            Storage::disk('public')->delete($customer->photo);
+            $customer->update(['photo' => null]);
         }
 
         return response()->json($customer);

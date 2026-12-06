@@ -15,7 +15,12 @@ function renderCustomers() {
       else balHtml = `<span style="color:var(--text-muted);font-weight:600">0.00</span>`;
 
       return `<tr>
-      <td style="font-weight:500">${c.name}</td>
+      <td style="font-weight:500">
+        <div style="display:flex; align-items:center; gap:8px;">
+          ${c.photo ? `<a href="/storage/${c.photo}" target="_blank"><img src="/storage/${c.photo}" style="width:32px; height:32px; border-radius:50%; object-fit:cover; border:1px solid #e5e7eb;"></a>` : ''}
+          <span>${c.name}</span>
+        </div>
+      </td>
       <td>${c.phone || '-'}</td>
       <td>${c.cnic_number || '-'}</td>
       <td>${c.address || '-'}</td>
@@ -334,13 +339,13 @@ function addFileToInput(input, file, multiple) {
 
 const cameraState = { stream: null, inputId: null, multiple: false, facing: 'environment', shots: 0 };
 
-async function openCameraCapture(inputId, multiple, label) {
+async function openCameraCapture(inputId, multiple, label, facing) {
   // Browsers allow the live camera only on https or localhost; elsewhere use the device's own camera picker
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) {
     const picker = document.createElement('input');
     picker.type = 'file';
     picker.accept = 'image/*';
-    picker.setAttribute('capture', 'environment');
+    picker.setAttribute('capture', facing || 'environment');
     picker.multiple = !!multiple;
     picker.onchange = () => {
       const input = document.getElementById(inputId);
@@ -353,6 +358,7 @@ async function openCameraCapture(inputId, multiple, label) {
 
   cameraState.inputId = inputId;
   cameraState.multiple = !!multiple;
+  if (facing) cameraState.facing = facing; // e.g. front camera for the customer's own photo
   cameraState.shots = 0;
   document.getElementById('cameraModalTitle').textContent = 'Take Photo - ' + (label || 'Image');
   document.getElementById('cameraShots').innerHTML = '';
@@ -451,6 +457,8 @@ function openCustModal(id) {
   cnicFrontList.innerHTML = '';
   const cnicBackList = document.getElementById('custCnicBackList');
   cnicBackList.innerHTML = '';
+  const photoList = document.getElementById('custPhotoList');
+  if (photoList) photoList.innerHTML = '';
   
   if (id) {
     const c = store.get('customers').find(x => x.id == id);
@@ -462,6 +470,10 @@ function openCustModal(id) {
     document.getElementById('custCnicNumber').value = c.cnic_number || '';
     document.getElementById('custAddress').value = c.address || '';
     
+    if (c.photo && photoList) {
+      photoList.appendChild(createImagePreview(c.photo, () => deleteCnicImage(c.id, 'photo')));
+    }
+
     if (c.cnic_front) {
       cnicFrontList.appendChild(createImagePreview(c.cnic_front, () => deleteCnicImage(c.id, 'front')));
     }
@@ -481,7 +493,8 @@ function openCustModal(id) {
     ['custName', 'custPhone', 'custCnicNumber', 'custAddress'].forEach(id => document.getElementById(id).value = '');
   }
   // Start with empty file inputs every time (edit mode shows the already saved images above)
-  ['custCnicFront', 'custCnicBack', 'custAgreementsImages'].forEach(id => {
+  ['custPhoto', 'custCnicFront', 'custCnicBack', 'custAgreementsImages'].forEach(id => {
+    if (!document.getElementById(id)) return;
     document.getElementById(id).value = '';
     renderPendingCustFiles(id);
   });
@@ -504,6 +517,9 @@ async function saveCustomer() {
   formData.append('phone', phone);
   formData.append('cnic_number', document.getElementById('custCnicNumber').value.trim());
   formData.append('address', document.getElementById('custAddress').value.trim());
+
+  const photo = document.getElementById('custPhoto')?.files[0];
+  if (photo) formData.append('photo', photo);
 
   const cnicFront = document.getElementById('custCnicFront').files[0];
   if (cnicFront) formData.append('cnic_front', cnicFront);
@@ -585,10 +601,11 @@ function deleteAgreementImage(custId, idx) {
 }
 
 function deleteCnicImage(custId, type) {
-  confirmDelete('Are you sure you want to delete this CNIC image?', async () => {
+  const what = type === 'photo' ? 'customer photo' : 'CNIC image';
+  confirmDelete(`Are you sure you want to delete this ${what}?`, async () => {
     try {
       await api(`/shop/api/customers/${custId}/cnic-image/${type}`, 'DELETE');
-      toast('CNIC image deleted', 'success');
+      toast(type === 'photo' ? 'Customer photo deleted' : 'CNIC image deleted', 'success');
       await syncData();
       openCustModal(custId); // refresh modal UI
     } catch(e) {

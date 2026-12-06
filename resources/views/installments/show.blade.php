@@ -97,7 +97,14 @@
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 15px;">
                     <div class="form-group">
                         <label>Name</label>
-                        <p><strong>{{ $installment->customer->name ?? 'N/A' }}</strong></p>
+                        <div style="display:flex; align-items:center; gap:10px; margin-top:4px;">
+                            @if(!empty($installment->customer->photo))
+                                <a href="{{ asset('storage/' . $installment->customer->photo) }}" target="_blank">
+                                    <img src="{{ asset('storage/' . $installment->customer->photo) }}" style="width: 48px; height: 48px; border-radius: 50%; object-fit: cover; border: 1px solid #ccc;">
+                                </a>
+                            @endif
+                            <strong>{{ $installment->customer->name ?? 'N/A' }}</strong>
+                        </div>
                     </div>
                     <div class="form-group">
                         <label>Phone</label>
