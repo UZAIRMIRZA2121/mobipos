@@ -46,6 +46,13 @@ class SendWhatsAppMessageCommand extends Command
                         continue;
                     }
 
+                    if (now()->startOfDay()->lt($installment->firstDueDate())) {
+                        $reason = "Skipped Installment #{$installment->id}: Installments start on {$installment->firstDueDate()->format('Y-m-d')}.";
+                        $this->warn($reason);
+                        \Illuminate\Support\Facades\Log::info($reason);
+                        continue;
+                    }
+
                     if ($installment->payment_day != $today) {
                         $reason = "Skipped Installment #{$installment->id}: Today ({$today}) is not the payment day ({$installment->payment_day}).";
                         $this->warn($reason);

@@ -1109,6 +1109,9 @@ async function checkout() {
       document.getElementById('instPercentage').value = 0;
       document.getElementById('instTotal').value = total.toFixed(2);
       document.getElementById('instAdvance').value = paid.toFixed(2);
+      if (typeof fillInstallmentStartSelect === 'function') {
+        fillInstallmentStartSelect('instStartAfter', null, document.getElementById('instPaymentDay').value, 'auto');
+      }
       calcInstallment();
     }
     return; // Pause checkout process
@@ -1131,6 +1134,7 @@ async function checkout() {
     installment_months: (window.installmentData ? window.installmentData.months : 0),
     installment_monthly_amount: (window.installmentData ? window.installmentData.monthly : 0),
     installment_payment_day: (window.installmentData ? window.installmentData.payment_day : 10),
+    installment_start_after_months: (window.installmentData ? window.installmentData.start_after_months : null),
     installment_interest_percentage: (window.installmentData ? window.installmentData.interest_percentage : 0),
     installment_actual_price: (window.installmentData ? window.installmentData.actual_price : 0),
     order_type: orderType,

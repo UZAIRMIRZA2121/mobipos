@@ -260,6 +260,46 @@ function createImagePreview(imgPath, onDelete) {
   return div;
 }
 
+/* ---------- Installment start month (next month / month after next) ---------- */
+// Must match Installment::START_SUGGEST_MIN_DAYS on the server
+const INSTALLMENT_START_SUGGEST_MIN_DAYS = 20;
+
+// 'YYYY-MM-DD' as a local date (new Date('YYYY-MM-DD') would be UTC midnight)
+function parseInstallmentBaseDate(baseDate) {
+  if (!baseDate) return new Date();
+  if (baseDate instanceof Date) return new Date(baseDate.getTime());
+  const m = String(baseDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(baseDate);
+}
+
+function installmentFirstDueDate(baseDate, paymentDay, startAfterMonths) {
+  const base = parseInstallmentBaseDate(baseDate);
+  const month = new Date(base.getFullYear(), base.getMonth() + (parseInt(startAfterMonths) === 2 ? 2 : 1), 1);
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const day = Math.max(1, parseInt(paymentDay) || 10);
+  month.setDate(Math.min(day, daysInMonth));
+  return month;
+}
+
+function suggestInstallmentStart(baseDate, paymentDay) {
+  const base = parseInstallmentBaseDate(baseDate);
+  base.setHours(0, 0, 0, 0);
+  const days = Math.round((installmentFirstDueDate(base, paymentDay, 1) - base) / 86400000);
+  return days < INSTALLMENT_START_SUGGEST_MIN_DAYS ? 2 : 1;
+}
+
+// Fill a start <select> with the two options and their real dates. selected: 1 | 2 | 'auto'
+function fillInstallmentStartSelect(selectId, baseDate, paymentDay, selected) {
+  const sel = document.getElementById(selectId);
+  if (!sel) return;
+  const fmt = d => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const value = selected === 'auto' ? suggestInstallmentStart(baseDate, paymentDay) : (parseInt(selected) === 2 ? 2 : 1);
+  sel.innerHTML =
+    `<option value="1">Next Month (${fmt(installmentFirstDueDate(baseDate, paymentDay, 1))})</option>` +
+    `<option value="2">Month After Next (${fmt(installmentFirstDueDate(baseDate, paymentDay, 2))})</option>`;
+  sel.value = String(value);
+}
+
 /* ---------- New (not yet saved) photos: previews + camera capture ---------- */
 
 // Thumbnails for files chosen/captured in a file input but not saved yet; ✕ removes one file
@@ -608,11 +648,12 @@ function confirmInstallment() {
   const months = parseInt(document.getElementById('instMonths').value || 1);
   const monthly = parseFloat(document.getElementById('instMonthlyAmount').value || 0);
   const payment_day = parseInt(document.getElementById('instPaymentDay').value || 10);
+  const start_after_months = parseInt(document.getElementById('instStartAfter')?.value || 0) || suggestInstallmentStart(null, payment_day);
   const interest_percentage = parseFloat(document.getElementById('instPercentage').value || 0);
   const actual_price = window.baseInstallmentTotal || 0;
 
   window.installmentData = {
-    total, advance, remaining, months, monthly, payment_day, interest_percentage, actual_price
+    total, advance, remaining, months, monthly, payment_day, start_after_months, interest_percentage, actual_price
   };
   
   document.getElementById('installmentModal').classList.add('hidden');

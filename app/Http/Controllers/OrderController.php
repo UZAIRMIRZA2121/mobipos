@@ -362,6 +362,10 @@ class OrderController extends Controller
 
             // Create Installment Record if applicable
             if ($request->payment_method === 'installment' || ($request->has('is_installment') && $request->is_installment == 1)) {
+                $instPaymentDay = $request->installment_payment_day ?? 10;
+                $instStartAfter = \App\Models\Installment::parseStartAfterMonths($request->installment_start_after_months)
+                    ?? \App\Models\Installment::suggestStartAfterMonths(now(), $instPaymentDay);
+
                 $installment = \App\Models\Installment::create([
                     'user_id' => \Illuminate\Support\Facades\Auth::id(),
                     'order_id' => $order->id,
@@ -369,7 +373,8 @@ class OrderController extends Controller
                     'total_amount' => $request->total,
                     'down_payment' => $request->installment_down_payment ?? 0,
                     'agreed_monthly_amount' => $request->installment_monthly_amount ?? 0,
-                    'payment_day' => $request->installment_payment_day ?? 10,
+                    'payment_day' => $instPaymentDay,
+                    'start_after_months' => $instStartAfter,
                     'interest_percentage' => $request->installment_interest_percentage ?? 0,
                     'actual_price' => $request->installment_actual_price ?? 0,
                     'status' => 'Active'
@@ -537,19 +542,28 @@ class OrderController extends Controller
 
         // Update Installment Record if applicable
         if ($request->payment_method === 'installment' || ($request->has('is_installment') && $request->is_installment == 1)) {
-            \App\Models\Installment::updateOrCreate(
-                ['order_id' => $order->id],
-                [
-                    'customer_id' => $request->buyer_id,
-                    'total_amount' => $request->total,
-                    'down_payment' => $request->installment_down_payment ?? 0,
-                    'agreed_monthly_amount' => $request->installment_monthly_amount ?? 0,
-                    'payment_day' => $request->installment_payment_day ?? 10,
-                    'interest_percentage' => $request->installment_interest_percentage ?? 0,
-                    'actual_price' => $request->installment_actual_price ?? 0,
-                    'status' => 'Active'
-                ]
-            );
+            $instPaymentDay = $request->installment_payment_day ?? 10;
+            $instAttributes = [
+                'customer_id' => $request->buyer_id,
+                'total_amount' => $request->total,
+                'down_payment' => $request->installment_down_payment ?? 0,
+                'agreed_monthly_amount' => $request->installment_monthly_amount ?? 0,
+                'payment_day' => $instPaymentDay,
+                'interest_percentage' => $request->installment_interest_percentage ?? 0,
+                'actual_price' => $request->installment_actual_price ?? 0,
+                'status' => 'Active'
+            ];
+
+            // Keep an existing plan's start month unless the request sets one; new plans get the suggestion
+            $instStartAfter = \App\Models\Installment::parseStartAfterMonths($request->installment_start_after_months);
+            $existingInstallment = \App\Models\Installment::where('order_id', $order->id)->first();
+            if ($instStartAfter !== null) {
+                $instAttributes['start_after_months'] = $instStartAfter;
+            } elseif (!$existingInstallment) {
+                $instAttributes['start_after_months'] = \App\Models\Installment::suggestStartAfterMonths(now(), $instPaymentDay);
+            }
+
+            \App\Models\Installment::updateOrCreate(['order_id' => $order->id], $instAttributes);
         } else {
             \App\Models\Installment::where('order_id', $order->id)->delete();
         }

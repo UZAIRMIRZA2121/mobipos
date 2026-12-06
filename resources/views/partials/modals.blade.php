@@ -687,7 +687,12 @@
       </div>
       <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
         <label>Payment Day (1-30)</label>
-        <input type="number" id="instPaymentDay" class="input" value="10" min="1" max="30" required>
+        <input type="number" id="instPaymentDay" class="input" value="10" min="1" max="30" required oninput="fillInstallmentStartSelect('instStartAfter', null, this.value, 'auto')">
+      </div>
+      <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
+        <label>Installment Start</label>
+        <select id="instStartAfter" class="input"></select>
+        <small style="color:#6b7280;">First monthly installment date</small>
       </div>
     </div>
     <div class="modal-footer">

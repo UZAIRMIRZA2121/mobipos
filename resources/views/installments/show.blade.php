@@ -38,6 +38,11 @@
                         <p><strong>PKR {{ number_format($installment->agreed_monthly_amount, 2) }}</strong></p>
                     </div>
                     <div class="form-group">
+                        <label>First Installment Date</label>
+                        <p><strong>{{ $installment->firstDueDate()->format('d M Y') }}</strong></p>
+                        <span style="font-size: 12px; color: #6b7280;">Then every month on day {{ $installment->payment_day ?? 10 }}</span>
+                    </div>
+                    <div class="form-group">
                         <label>Total Paid So Far</label>
                         <p><strong>PKR {{ number_format($totalPaid, 2) }}</strong></p>
                     </div>

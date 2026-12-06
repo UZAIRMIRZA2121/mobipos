@@ -160,11 +160,13 @@
                                 
                                 $paymentDay = $installment->payment_day ?? 10;
                                 $currentDate = now()->startOfDay();
-                                $dueDate = now()->setDay($paymentDay)->startOfDay();
-                                
-                                // Installments start billing from the month following creation
-                                if ($installment->created_at->format('Y-m') === $currentDate->format('Y-m')) {
-                                    $dueDate->addMonth();
+                                $dueDate = now()->startOfMonth()->setDay(min($paymentDay, now()->daysInMonth))->startOfDay();
+
+                                // Monthly billing begins on the plan's first due date (next month or the month after)
+                                $firstDueDate = $installment->firstDueDate();
+                                $notStarted = $dueDate->lt($firstDueDate);
+                                if ($notStarted) {
+                                    $dueDate = $firstDueDate->copy();
                                 }
                                 
                                 $dueText = '';
@@ -191,13 +193,18 @@
                                     if ($paidThisMonth > 0) {
                                         $dueText = 'Paid this month';
                                         $dueColor = '#10b981';
+                                    } elseif ($notStarted) {
+                                        $daysLeft = (int) abs($currentDate->diffInDays($dueDate));
+                                        $dueText = 'Starts in ' . $daysLeft . ' day(s)';
+                                        $dueColor = '#3b82f6';
+                                        $dueSubText = 'First installment: ' . $firstDueDate->format('d M Y');
                                     } else {
                                         if ($currentDate->gt($dueDate)) {
-                                            $daysLate = $currentDate->diffInDays($dueDate);
+                                            $daysLate = (int) abs($currentDate->diffInDays($dueDate));
                                             $dueText = $daysLate . ' day(s) late';
                                             $dueColor = '#ef4444';
                                         } elseif ($currentDate->lt($dueDate)) {
-                                            $daysLeft = $currentDate->diffInDays($dueDate);
+                                            $daysLeft = (int) abs($currentDate->diffInDays($dueDate));
                                             $dueText = 'Due in ' . $daysLeft . ' day(s)';
                                             $dueColor = '#3b82f6';
                                         } else {
@@ -233,13 +240,15 @@
                                     'down_payment' => $installment->down_payment,
                                     'months' => $installment->order->installment_months ?? 1,
                                     'payment_day' => $installment->payment_day,
+                                    'start_after_months' => $installment->start_after_months ?? 1,
+                                    'created_at' => $installment->created_at->format('Y-m-d'),
                                     'calculation_method' => $installment->order->installment_calculation_method ?? 'method1'
                                 ];
                             @endphp
                             <tr class="installment-row" 
                                 data-search="{{ strtolower(str_pad($installment->order_id, 6, '0', STR_PAD_LEFT) . ' ' . $installment->order_id . ' ' . ($installment->customer->name ?? '') . ' ' . ($installment->customer->phone ?? '')) }}"
                                 data-date="{{ $installment->created_at->format('Y-m-d') }}"
-                                data-month-status="{{ $paidThisMonth > 0 ? 'paid' : 'unpaid' }}">
+                                data-month-status="{{ $paidThisMonth > 0 ? 'paid' : ($notStarted ? 'not_started' : 'unpaid') }}">
                                 <td>{{ $installment->order_id }}</td>
                                 <td>
                                     <div>{{ $installment->customer->name ?? 'Unknown' }}</div>
@@ -273,9 +282,9 @@
                                     </span>
                                     @if($unpaidMonths > 0)
                                         <div style="font-size: 11px; color: #ef4444; margin-top: 2px;">Overdue: PKR {{ number_format($unpaidAmount, 2) }}</div>
-                                        @if($dueSubText)
-                                            <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">{{ $dueSubText }}</div>
-                                        @endif
+                                    @endif
+                                    @if($dueSubText)
+                                        <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">{{ $dueSubText }}</div>
                                     @endif
                                 </td>
                                 <td>
@@ -412,6 +421,7 @@
         document.getElementById('newInstAdvance').value = 0;
         document.getElementById('newInstMonths').value = 1;
         document.getElementById('newInstPaymentDay').value = 10;
+        fillInstallmentStartSelect('newInstStartAfter', null, 10, 'auto');
         
         calcNewInstallment();
 
@@ -554,6 +564,7 @@
             installment_months: months,
             installment_monthly_amount: monthly,
             installment_payment_day: payment_day,
+            installment_start_after_months: parseInt(document.getElementById('newInstStartAfter').value) || null,
             installment_interest_percentage: percentage,
             installment_actual_price: base_price,
             installment_calculation_method: calc_method,
@@ -731,7 +742,12 @@
       </div>
       <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
         <label>Payment Day (1-30)</label>
-        <input type="number" id="newInstPaymentDay" class="input" value="10" min="1" max="30" required>
+        <input type="number" id="newInstPaymentDay" class="input" value="10" min="1" max="30" required oninput="fillInstallmentStartSelect('newInstStartAfter', null, this.value, 'auto')">
+      </div>
+      <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
+        <label>Installment Start</label>
+        <select id="newInstStartAfter" class="input"></select>
+        <small style="color:#6b7280;">First monthly installment date</small>
       </div>
     </div>
     <div class="modal-footer">
@@ -823,7 +839,13 @@
       
       <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
         <label>Payment Day (1-30)</label>
-        <input type="number" id="editInstPaymentDay" class="input" min="1" max="31">
+        <input type="number" id="editInstPaymentDay" class="input" min="1" max="31" oninput="fillInstallmentStartSelect('editInstStartAfter', document.getElementById('editInstCreatedAt').value, this.value, document.getElementById('editInstStartAfter').value)">
+      </div>
+      <input type="hidden" id="editInstCreatedAt">
+      <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
+        <label>Installment Start</label>
+        <select id="editInstStartAfter" class="input"></select>
+        <small style="color:#6b7280;">First monthly installment date (counted from the plan date)</small>
       </div>
     </div>
     <div class="modal-footer">
@@ -861,6 +883,8 @@
         document.getElementById('editInstAdvance').value = data.down_payment;
         document.getElementById('editInstMonths').value = data.months;
         document.getElementById('editInstPaymentDay').value = data.payment_day;
+        document.getElementById('editInstCreatedAt').value = data.created_at;
+        fillInstallmentStartSelect('editInstStartAfter', data.created_at, data.payment_day, data.start_after_months || 1);
         
         calcEditInstallment();
         document.getElementById('editInstallmentModal').classList.remove('hidden');
@@ -939,6 +963,7 @@
             interest_percentage: interest,
             installment_months: months,
             payment_day: paymentDay,
+            start_after_months: parseInt(document.getElementById('editInstStartAfter').value) || null,
             calculation_method: calc_method,
             total_amount: total
         };

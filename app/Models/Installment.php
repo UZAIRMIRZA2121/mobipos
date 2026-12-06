@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class Installment extends Model
 {
@@ -17,6 +18,7 @@ class Installment extends Model
         'down_payment',
         'agreed_monthly_amount',
         'payment_day',
+        'start_after_months',
         'interest_percentage',
         'actual_price',
         'status',
@@ -37,9 +39,47 @@ class Installment extends Model
         return $this->hasMany(InstallmentPayment::class);
     }
 
+    /** If the next month's due date is closer than this many days, suggest starting a month later. */
+    public const START_SUGGEST_MIN_DAYS = 20;
+
+    /**
+     * Due date of the first monthly installment for a plan created on $createdAt:
+     * payment day of the month $startAfterMonths (1 or 2) after the creation month.
+     */
+    public static function firstDueDateFor($createdAt, $paymentDay, $startAfterMonths = 1): Carbon
+    {
+        $month = Carbon::parse($createdAt)->startOfMonth()->addMonthsNoOverflow(max(1, min(2, (int) $startAfterMonths)));
+        $day = max(1, (int) ($paymentDay ?: 10));
+
+        return $month->setDay(min($day, $month->daysInMonth))->startOfDay();
+    }
+
+    /**
+     * Auto suggestion for a new plan: start next month, unless that due date is
+     * less than START_SUGGEST_MIN_DAYS away (e.g. bought on the 25th with payment day 10).
+     */
+    public static function suggestStartAfterMonths($createdAt, $paymentDay): int
+    {
+        $created = Carbon::parse($createdAt)->startOfDay();
+        $nextMonthDue = static::firstDueDateFor($created, $paymentDay, 1);
+
+        return $created->diffInDays($nextMonthDue) < static::START_SUGGEST_MIN_DAYS ? 2 : 1;
+    }
+
+    /** Normalise a start choice from a request; null when missing or invalid. */
+    public static function parseStartAfterMonths($value): ?int
+    {
+        return in_array((int) $value, [1, 2], true) ? (int) $value : null;
+    }
+
+    public function firstDueDate(): Carbon
+    {
+        return static::firstDueDateFor($this->created_at ?? now(), $this->payment_day, $this->start_after_months ?? 1);
+    }
+
     /**
      * Monthly installments whose due date has already passed but are not (fully) covered
-     * by installment_payments. Billing starts the month after creation, on payment_day.
+     * by installment_payments. Billing starts on firstDueDate(), then every month on payment_day.
      * Payments are applied to the oldest due month first.
      *
      * @return array<int, array{month: string, due_date: \Carbon\Carbon, amount: float, partial: bool}>
@@ -59,7 +99,7 @@ class Installment extends Model
         $scheduled = 0;
         $unpaid = [];
 
-        $cursor = $this->created_at->copy()->startOfMonth()->addMonthNoOverflow();
+        $cursor = $this->firstDueDate()->startOfMonth();
         while ($scheduled < $financed - 0.5) {
             $dueDate = $cursor->copy()->setDay(min($paymentDay, $cursor->daysInMonth))->startOfDay();
             if (!$today->gt($dueDate)) {

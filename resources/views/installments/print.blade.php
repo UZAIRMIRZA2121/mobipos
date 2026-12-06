@@ -109,6 +109,10 @@
     <span>Payment Day:</span>
     <span>{{ $installment->payment_day ?? 10 }}th of month</span>
 </div>
+<div class="row">
+    <span>First Inst.:</span>
+    <span>{{ $installment->firstDueDate()->format('d M Y') }}</span>
+</div>
 <div class="divider"></div>
 <div class="row">
     <span>Paid So Far:</span>

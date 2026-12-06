@@ -179,7 +179,8 @@ class InstallmentController extends Controller
         $request->validate([
             'interest_percentage' => 'required|numeric|min:0',
             'installment_months' => 'required|integer|min:1',
-            'payment_day' => 'required|integer|min:1|max:31'
+            'payment_day' => 'required|integer|min:1|max:31',
+            'start_after_months' => 'nullable|integer|in:1,2'
         ]);
 
         $basePrice = $installment->actual_price;
@@ -195,12 +196,13 @@ class InstallmentController extends Controller
 
         $monthlyAmount = $remainingForInstallments / $request->installment_months;
 
-        $installment->update([
+        $installment->update(array_filter([
             'interest_percentage' => $interest,
             'total_amount' => $total,
             'agreed_monthly_amount' => $monthlyAmount,
-            'payment_day' => $request->payment_day
-        ]);
+            'payment_day' => $request->payment_day,
+            'start_after_months' => Installment::parseStartAfterMonths($request->start_after_months),
+        ], fn ($value) => $value !== null));
 
         if ($installment->order) {
             $installment->order->update([
