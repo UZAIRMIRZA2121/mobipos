@@ -169,8 +169,35 @@
                                 
                                 $dueText = '';
                                 $dueColor = '';
+                                $dueSubText = '';
                                 $paidThisMonth = 0;
-                                
+
+                                // Arrears: count due dates already passed (billing starts the month after creation)
+                                // and compare the amount that should have been paid with what installment_payments holds.
+                                $unpaidMonths = 0;
+                                $unpaidAmount = 0;
+                                $monthlyAmount = (float) $installment->agreed_monthly_amount;
+                                if ($monthlyAmount > 0 && !in_array($installment->status, ['Refunded', 'Completed']) && $remaining > 0) {
+                                    $dueCursor = $installment->created_at->copy()->startOfMonth()->addMonthNoOverflow();
+                                    $passedDueDates = 0;
+                                    while (true) {
+                                        $cursorDue = $dueCursor->copy()->setDay(min($paymentDay, $dueCursor->daysInMonth))->startOfDay();
+                                        if (!$currentDate->gt($cursorDue)) {
+                                            break;
+                                        }
+                                        $passedDueDates++;
+                                        $dueCursor->addMonthNoOverflow();
+                                    }
+
+                                    $expectedPaid = min($passedDueDates * $monthlyAmount, max(0, $installment->total_amount - $installment->down_payment));
+                                    $unpaidAmount = $expectedPaid - $installment->payments->sum('amount');
+                                    if ($unpaidAmount > 0.5) {
+                                        $unpaidMonths = (int) ceil(round($unpaidAmount / $monthlyAmount, 2));
+                                    } else {
+                                        $unpaidAmount = 0;
+                                    }
+                                }
+
                                 if ($installment->status === 'Refunded') {
                                     $dueText = 'Refunded';
                                     $dueColor = '#ef4444';
@@ -198,6 +225,13 @@
                                             $dueText = 'Due Today';
                                             $dueColor = '#f59e0b';
                                         }
+                                    }
+
+                                    // Previous months still unpaid: show that first, keep the next-due info underneath
+                                    if ($unpaidMonths > 0) {
+                                        $dueSubText = $dueText;
+                                        $dueText = $unpaidMonths . ' month' . ($unpaidMonths > 1 ? 's' : '') . ' installment unpaid';
+                                        $dueColor = '#ef4444';
                                     }
                                 }
 
@@ -258,6 +292,12 @@
                                     <span style="color: {{ $dueColor }}; font-weight: 500;">
                                         {{ $dueText }}
                                     </span>
+                                    @if($unpaidMonths > 0)
+                                        <div style="font-size: 11px; color: #ef4444; margin-top: 2px;">Overdue: PKR {{ number_format($unpaidAmount, 2) }}</div>
+                                        @if($dueSubText)
+                                            <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">{{ $dueSubText }}</div>
+                                        @endif
+                                    @endif
                                 </td>
                                 <td>
                                     <div style="display:flex; gap:5px;">
