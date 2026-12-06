@@ -228,7 +228,7 @@ function createImagePreview(imgPath, onDelete) {
   div.style.display = 'inline-block';
   
   const imgEl = document.createElement('img');
-  imgEl.src = '/storage/' + imgPath;
+  imgEl.src = imgPath.startsWith('blob:') ? imgPath : '/storage/' + imgPath;
   imgEl.style.width = '80px';
   imgEl.style.height = '80px';
   imgEl.style.objectFit = 'cover';
@@ -258,6 +258,150 @@ function createImagePreview(imgPath, onDelete) {
   div.appendChild(imgEl);
   div.appendChild(btn);
   return div;
+}
+
+/* ---------- New (not yet saved) photos: previews + camera capture ---------- */
+
+// Thumbnails for files chosen/captured in a file input but not saved yet; ✕ removes one file
+function renderPendingCustFiles(inputId) {
+  const input = document.getElementById(inputId);
+  const box = document.getElementById(inputId + 'Pending');
+  if (!input || !box) return;
+  box.innerHTML = '';
+  Array.from(input.files || []).forEach((file, idx) => {
+    const url = URL.createObjectURL(file);
+    const div = createImagePreview(url, () => {
+      const dt = new DataTransfer();
+      Array.from(input.files).forEach((f, i) => { if (i !== idx) dt.items.add(f); });
+      input.files = dt.files;
+      renderPendingCustFiles(inputId);
+    });
+    const img = div.querySelector('img');
+    img.onload = () => URL.revokeObjectURL(url);
+    img.title = file.name;
+    box.appendChild(div);
+  });
+}
+
+// Put a File into a file input: replaces the file for single inputs, appends for "multiple"
+function addFileToInput(input, file, multiple) {
+  const dt = new DataTransfer();
+  if (multiple) Array.from(input.files || []).forEach(f => dt.items.add(f));
+  dt.items.add(file);
+  input.files = dt.files;
+  renderPendingCustFiles(input.id);
+}
+
+const cameraState = { stream: null, inputId: null, multiple: false, facing: 'environment', shots: 0 };
+
+async function openCameraCapture(inputId, multiple, label) {
+  // Browsers allow the live camera only on https or localhost; elsewhere use the device's own camera picker
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.isSecureContext) {
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = 'image/*';
+    picker.setAttribute('capture', 'environment');
+    picker.multiple = !!multiple;
+    picker.onchange = () => {
+      const input = document.getElementById(inputId);
+      Array.from(picker.files).forEach(f => addFileToInput(input, f, multiple));
+    };
+    picker.click();
+    toast('Live camera needs https or localhost; opening the device camera / file picker instead.', 'warning');
+    return;
+  }
+
+  cameraState.inputId = inputId;
+  cameraState.multiple = !!multiple;
+  cameraState.shots = 0;
+  document.getElementById('cameraModalTitle').textContent = 'Take Photo - ' + (label || 'Image');
+  document.getElementById('cameraShots').innerHTML = '';
+  document.getElementById('cameraDoneBtn').textContent = 'Cancel';
+  document.getElementById('cameraHint').textContent = multiple
+    ? 'You can take several photos. Press Done when finished.'
+    : 'Photo will be attached as soon as you press Capture.';
+  document.getElementById('cameraModal').classList.remove('hidden');
+  await startCameraStream();
+}
+
+async function startCameraStream() {
+  stopCameraStream();
+  const video = document.getElementById('cameraVideo');
+  try {
+    cameraState.stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: cameraState.facing, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    video.srcObject = cameraState.stream;
+    document.getElementById('cameraCaptureBtn').disabled = false;
+  } catch (e) {
+    document.getElementById('cameraCaptureBtn').disabled = true;
+    const msg = e && e.name === 'NotAllowedError'
+      ? 'Camera permission was denied. Allow camera access in the browser and try again.'
+      : 'No camera found or it is being used by another app.';
+    document.getElementById('cameraHint').textContent = msg;
+    toast(msg, 'danger');
+  }
+}
+
+function stopCameraStream() {
+  if (cameraState.stream) {
+    cameraState.stream.getTracks().forEach(t => t.stop());
+    cameraState.stream = null;
+  }
+  const video = document.getElementById('cameraVideo');
+  if (video) video.srcObject = null;
+}
+
+function switchCamera() {
+  cameraState.facing = cameraState.facing === 'environment' ? 'user' : 'environment';
+  startCameraStream();
+}
+
+function closeCameraCapture() {
+  stopCameraStream();
+  document.getElementById('cameraModal').classList.add('hidden');
+}
+
+function captureCameraPhoto() {
+  const video = document.getElementById('cameraVideo');
+  if (!cameraState.stream || !video.videoWidth) { toast('Camera is not ready yet', 'warning'); return; }
+
+  // Keep the image within upload limits (server allows 2 MB per image)
+  const maxSide = 1600;
+  const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+  const canvas = document.getElementById('cameraCanvas');
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
+  canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  const toBlob = (quality) => new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+  (async () => {
+    let quality = 0.85;
+    let blob = await toBlob(quality);
+    while (blob && blob.size > 1900 * 1024 && quality > 0.4) {
+      quality -= 0.15;
+      blob = await toBlob(quality);
+    }
+    if (!blob) { toast('Could not capture photo', 'danger'); return; }
+
+    const input = document.getElementById(cameraState.inputId);
+    const file = new File([blob], `${cameraState.inputId}-${Date.now()}.jpg`, { type: 'image/jpeg' });
+    addFileToInput(input, file, cameraState.multiple);
+
+    if (!cameraState.multiple) {
+      closeCameraCapture();
+      toast('Photo attached', 'success');
+      return;
+    }
+
+    cameraState.shots++;
+    const thumb = document.createElement('img');
+    thumb.src = canvas.toDataURL('image/jpeg', 0.5);
+    thumb.style.cssText = 'width:60px; height:60px; object-fit:cover; border-radius:4px; border:1px solid #ccc;';
+    document.getElementById('cameraShots').appendChild(thumb);
+    document.getElementById('cameraDoneBtn').textContent = `Done (${cameraState.shots})`;
+  })();
 }
 
 function openCustModal(id) {
@@ -295,11 +439,18 @@ function openCustModal(id) {
     document.getElementById('custModalTitle').textContent = 'Add Customer';
     document.getElementById('custId').value = '';
     ['custName', 'custPhone', 'custCnicNumber', 'custAddress'].forEach(id => document.getElementById(id).value = '');
-    ['custCnicFront', 'custCnicBack', 'custAgreementsImages'].forEach(id => document.getElementById(id).value = '');
   }
+  // Start with empty file inputs every time (edit mode shows the already saved images above)
+  ['custCnicFront', 'custCnicBack', 'custAgreementsImages'].forEach(id => {
+    document.getElementById(id).value = '';
+    renderPendingCustFiles(id);
+  });
   document.getElementById('custModal').classList.remove('hidden');
 }
-function closeCustModal() { document.getElementById('custModal').classList.add('hidden'); }
+function closeCustModal() {
+  if (document.getElementById('cameraModal')) closeCameraCapture();
+  document.getElementById('custModal').classList.add('hidden');
+}
 
 async function saveCustomer() {
   const name = document.getElementById('custName').value.trim();

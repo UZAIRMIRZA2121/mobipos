@@ -310,17 +310,29 @@
         </div>
         <div class="form-group">
           <label>CNIC Front</label>
-          <input type="file" id="custCnicFront" class="input" accept="image/*"/>
+          <div style="display:flex; gap:6px; align-items:stretch;">
+            <input type="file" id="custCnicFront" class="input" accept="image/*" style="flex:1; min-width:0;" onchange="renderPendingCustFiles('custCnicFront')"/>
+            <button type="button" class="btn btn-ghost" onclick="openCameraCapture('custCnicFront', false, 'CNIC Front')" title="Take photo with camera" style="padding:0 12px; flex-shrink:0;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg></button>
+          </div>
+          <div id="custCnicFrontPending" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;"></div>
           <div id="custCnicFrontList" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;"></div>
         </div>
         <div class="form-group">
           <label>CNIC Back</label>
-          <input type="file" id="custCnicBack" class="input" accept="image/*"/>
+          <div style="display:flex; gap:6px; align-items:stretch;">
+            <input type="file" id="custCnicBack" class="input" accept="image/*" style="flex:1; min-width:0;" onchange="renderPendingCustFiles('custCnicBack')"/>
+            <button type="button" class="btn btn-ghost" onclick="openCameraCapture('custCnicBack', false, 'CNIC Back')" title="Take photo with camera" style="padding:0 12px; flex-shrink:0;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg></button>
+          </div>
+          <div id="custCnicBackPending" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;"></div>
           <div id="custCnicBackList" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;"></div>
         </div>
         <div class="form-group form-full">
           <label>Agreements Images</label>
-          <input type="file" id="custAgreementsImages" class="input" accept="image/*" multiple/>
+          <div style="display:flex; gap:6px; align-items:stretch;">
+            <input type="file" id="custAgreementsImages" class="input" accept="image/*" multiple style="flex:1; min-width:0;" onchange="renderPendingCustFiles('custAgreementsImages')"/>
+            <button type="button" class="btn btn-ghost" onclick="openCameraCapture('custAgreementsImages', true, 'Agreement Images')" title="Take photo with camera" style="padding:0 12px; flex-shrink:0;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg></button>
+          </div>
+          <div id="custAgreementsImagesPending" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;"></div>
           <div id="custAgreementsList" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;"></div>
         </div>
         <div class="form-group form-full"><label>Address</label><textarea id="custAddress" class="input" rows="2"></textarea></div>
@@ -329,6 +341,31 @@
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeCustModal()">Cancel</button>
       <button class="btn btn-primary" onclick="saveCustomer()">Save Customer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Camera Capture Modal (used by Customer modal for CNIC / agreement photos) -->
+<div class="modal-overlay hidden" id="cameraModal" style="z-index: 600;">
+  <div class="modal" style="max-width: 640px;">
+    <div class="modal-header">
+      <h3 id="cameraModalTitle">Take Photo</h3>
+      <button type="button" class="modal-close" onclick="closeCameraCapture()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="position:relative; background:#000; border-radius:8px; overflow:hidden; aspect-ratio: 4 / 3;">
+        <video id="cameraVideo" autoplay playsinline muted style="width:100%; height:100%; object-fit:contain; display:block;"></video>
+      </div>
+      <canvas id="cameraCanvas" style="display:none;"></canvas>
+      <div id="cameraShots" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;"></div>
+      <small id="cameraHint" style="color:#6b7280; display:block; margin-top:6px;"></small>
+    </div>
+    <div class="modal-footer" style="justify-content:space-between;">
+      <button type="button" class="btn btn-ghost" id="cameraSwitchBtn" onclick="switchCamera()">Switch Camera</button>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-ghost" id="cameraDoneBtn" onclick="closeCameraCapture()">Cancel</button>
+        <button type="button" class="btn btn-primary" id="cameraCaptureBtn" onclick="captureCameraPhoto()">Capture</button>
+      </div>
     </div>
   </div>
 </div>
