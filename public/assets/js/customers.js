@@ -342,6 +342,15 @@ async function saveCustomer() {
           const modal = modalId ? document.getElementById(modalId) : null;
           if (select) {
             if (modal && modal.classList.contains('hidden')) return;
+            // Searchable dropdowns (TomSelect) keep their own option list/UI: update through the instance
+            if (select.tomselect) {
+              const ts = select.tomselect;
+              if (!ts.options[res.id]) {
+                ts.addOption({ [ts.settings.valueField]: String(res.id), [ts.settings.labelField]: optionText });
+              }
+              ts.setValue(String(res.id));
+              return;
+            }
             if (!Array.from(select.options).some(opt => opt.value == res.id)) {
               select.appendChild(new Option(optionText, res.id));
             }
