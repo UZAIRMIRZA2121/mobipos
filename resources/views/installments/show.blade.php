@@ -157,6 +157,7 @@
                                 <th>Amount</th>
                                 <th>Method</th>
                                 <th>Notes</th>
+                                <th>Status</th>
                                 <th style="width: 80px;">Action</th>
                             </tr>
                         </thead>
@@ -168,6 +169,7 @@
                                 <td>PKR {{ number_format($installment->down_payment, 2) }}</td>
                                 <td>{{ ucfirst($installment->order->payment_method ?? 'cash') }}</td>
                                 <td>Advance / Down Payment</td>
+                                <td><span class="badge badge-success">Paid</span></td>
                                 <td>
                                     <div style="display:flex; gap:5px;">
                                         <button type="button" class="action-btn print" style="background:#f3f4f6; color:#4b5563; border:none; cursor:pointer;" onclick="printOrderInvoice({{ $installment->order_id }})" title="Print Invoice">
@@ -185,6 +187,7 @@
                                 <td>PKR {{ number_format($payment->amount, 2) }}</td>
                                 <td>{{ ucfirst($payment->payment_method) }}</td>
                                 <td>{{ $payment->notes }}</td>
+                                <td><span class="badge badge-success">Paid</span></td>
                                 <td>
                                     <div style="display:flex; gap:5px;">
                                         <button type="button" class="action-btn print" style="background:#f3f4f6; color:#4b5563; border:none; cursor:pointer;" onclick="printPayment({{ $payment->id }})" title="Print Receipt">
@@ -200,10 +203,28 @@
                                 </td>
                             </tr>
                             @empty
-                            <tr>
-                                <td colspan="5" class="text-center" style="color:#6b7280;">No monthly payments received yet.</td>
-                            </tr>
+                                @if(empty($unpaidMonths))
+                                <tr>
+                                    <td colspan="6" class="text-center" style="color:#6b7280;">No monthly payments received yet.</td>
+                                </tr>
+                                @endif
                             @endforelse
+
+                            <!-- Pending (unpaid) monthly installments whose due date has passed -->
+                            @foreach($unpaidMonths as $due)
+                            <tr style="background:#fef2f2; color:#dc2626;">
+                                <td>{{ $due['due_date']->format('Y-m-d') }}</td>
+                                <td><strong>PKR {{ number_format($due['amount'], 2) }}</strong></td>
+                                <td>-</td>
+                                <td>{{ $due['month'] }} Installment{{ $due['partial'] ? ' (partially paid)' : '' }}</td>
+                                <td><span class="badge badge-danger">Unpaid</span></td>
+                                <td>
+                                    <button type="button" class="btn btn-primary" style="padding:4px 10px; font-size:12px; white-space:nowrap;" onclick="openMarkPaidModal('{{ $due['month'] }}', {{ $due['amount'] }})" title="Mark as Paid">
+                                        Mark Paid
+                                    </button>
+                                </td>
+                            </tr>
+                            @endforeach
                         </tbody>
                     </table>
                 </div>
@@ -259,6 +280,47 @@
 </div>
 </main>
 
+<!-- Mark Unpaid Installment as Paid Modal -->
+@if($installment->status !== 'Refunded')
+<div class="modal-overlay hidden" id="markPaidModal">
+  <div class="modal modal-sm">
+    <form action="{{ route('shop.installments.addPayment', $installment->id) }}" method="POST">
+      @csrf
+      <div class="modal-header">
+        <h3 id="markPaidTitle">Mark Installment as Paid</h3>
+        <button type="button" class="modal-close" onclick="closeMarkPaidModal()">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group" style="margin-bottom: 15px;">
+          <label>Payment Date</label>
+          <input type="date" name="payment_date" class="input" value="{{ date('Y-m-d') }}" required>
+        </div>
+        <div class="form-group" style="margin-bottom: 15px;">
+          <label>Amount (PKR)</label>
+          <input type="number" name="amount" id="markPaidAmount" class="input" min="1" max="{{ $remaining }}" step="0.01" required>
+        </div>
+        <div class="form-group" style="margin-bottom: 15px;">
+          <label>Payment Method</label>
+          <select name="payment_method" class="input" required>
+            <option value="cash">Cash</option>
+            <option value="card">Card</option>
+            <option value="online">Online Transfer</option>
+          </select>
+        </div>
+        <div class="form-group" style="margin-bottom: 15px;">
+          <label>Notes</label>
+          <input type="text" name="notes" id="markPaidNotes" class="input">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" onclick="closeMarkPaidModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">Mark as Paid</button>
+      </div>
+    </form>
+  </div>
+</div>
+@endif
+
 <!-- Edit Payment Modal -->
 <div class="modal-overlay hidden" id="editPaymentModal">
   <div class="modal modal-sm">
@@ -300,6 +362,17 @@
         document.getElementById('editPaymentAmount').value = amount;
         document.getElementById('editPaymentNotes').value = notes;
         document.getElementById('editPaymentModal').classList.remove('hidden');
+    }
+
+    function openMarkPaidModal(month, amount) {
+        document.getElementById('markPaidTitle').textContent = month + ' Installment - Mark as Paid';
+        document.getElementById('markPaidAmount').value = amount;
+        document.getElementById('markPaidNotes').value = month + ' Installment';
+        document.getElementById('markPaidModal').classList.remove('hidden');
+    }
+
+    function closeMarkPaidModal() {
+        document.getElementById('markPaidModal').classList.add('hidden');
     }
 
     function closeEditPaymentModal() {

@@ -172,31 +172,10 @@
                                 $dueSubText = '';
                                 $paidThisMonth = 0;
 
-                                // Arrears: count due dates already passed (billing starts the month after creation)
-                                // and compare the amount that should have been paid with what installment_payments holds.
-                                $unpaidMonths = 0;
-                                $unpaidAmount = 0;
-                                $monthlyAmount = (float) $installment->agreed_monthly_amount;
-                                if ($monthlyAmount > 0 && !in_array($installment->status, ['Refunded', 'Completed']) && $remaining > 0) {
-                                    $dueCursor = $installment->created_at->copy()->startOfMonth()->addMonthNoOverflow();
-                                    $passedDueDates = 0;
-                                    while (true) {
-                                        $cursorDue = $dueCursor->copy()->setDay(min($paymentDay, $dueCursor->daysInMonth))->startOfDay();
-                                        if (!$currentDate->gt($cursorDue)) {
-                                            break;
-                                        }
-                                        $passedDueDates++;
-                                        $dueCursor->addMonthNoOverflow();
-                                    }
-
-                                    $expectedPaid = min($passedDueDates * $monthlyAmount, max(0, $installment->total_amount - $installment->down_payment));
-                                    $unpaidAmount = $expectedPaid - $installment->payments->sum('amount');
-                                    if ($unpaidAmount > 0.5) {
-                                        $unpaidMonths = (int) ceil(round($unpaidAmount / $monthlyAmount, 2));
-                                    } else {
-                                        $unpaidAmount = 0;
-                                    }
-                                }
+                                // Arrears from past due months not covered by installment_payments
+                                $unpaidList = $remaining > 0 ? $installment->unpaidMonths() : [];
+                                $unpaidMonths = count($unpaidList);
+                                $unpaidAmount = array_sum(array_column($unpaidList, 'amount'));
 
                                 if ($installment->status === 'Refunded') {
                                     $dueText = 'Refunded';

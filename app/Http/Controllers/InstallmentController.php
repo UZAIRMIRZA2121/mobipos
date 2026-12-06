@@ -88,8 +88,9 @@ class InstallmentController extends Controller
         
         $totalPaid = $installment->down_payment + $installment->payments->sum('amount');
         $remaining = $installment->total_amount - $totalPaid;
-        
-        return view('installments.show', compact('installment', 'totalPaid', 'remaining'));
+        $unpaidMonths = $remaining > 0 ? $installment->unpaidMonths() : [];
+
+        return view('installments.show', compact('installment', 'totalPaid', 'remaining', 'unpaidMonths'));
     }
 
     public function addPayment(Request $request, $id)
