@@ -1,0 +1,5 @@
+# Environment files: each machine / server keeps its own (never commit real credentials)
+.env
+.env.backup
+.env.production
+.env.*.local
