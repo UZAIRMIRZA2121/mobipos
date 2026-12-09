@@ -6,3 +6,6 @@
 
 # Symlink to storage/app/public, created on each machine with: php artisan storage:link
 /public/storage
+
+# Offline build output (tools/offline/build-offline.ps1)
+/dist

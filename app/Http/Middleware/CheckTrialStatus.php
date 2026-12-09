@@ -15,6 +15,11 @@ class CheckTrialStatus
      */
     public function handle(Request $request, Closure $next): Response
     {
+        // A licensed offline install has no trial: the license key is the approval.
+        if (\App\Support\License::enforced()) {
+            return $next($request);
+        }
+
         if (\Illuminate\Support\Facades\Auth::check()) {
             $user = clone \Illuminate\Support\Facades\Auth::user();
             if ($user->status == 0 && $user->created_at->diffInDays(\Carbon\Carbon::now()) >= 7) {

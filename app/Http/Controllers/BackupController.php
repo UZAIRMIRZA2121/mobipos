@@ -17,10 +17,14 @@ class BackupController extends Controller
         $dbName = env('DB_DATABASE', 'mobipos');
         $fileName = 'mobipos_backup_' . date('Y_m_d_H_i_s') . '.sql';
 
-        $dumpOutput = $this->runMysqldump($dbName);
+        if (DB::getDriverName() === 'sqlite') {
+            $dumpOutput = $this->generateSqliteDump();
+        } else {
+            $dumpOutput = $this->runMysqldump($dbName);
 
-        if (empty($dumpOutput)) {
-            $dumpOutput = $this->generatePhpSqlDump();
+            if (empty($dumpOutput)) {
+                $dumpOutput = $this->generatePhpSqlDump();
+            }
         }
 
         return response($dumpOutput, 200, [
@@ -240,6 +244,59 @@ class BackupController extends Controller
         }
 
         $sql .= "SET FOREIGN_KEY_CHECKS=1;\n";
+        return $sql;
+    }
+
+    /**
+     * Full SQLite dump (schema + data) that restores through import() on an offline install.
+     */
+    private function generateSqliteDump()
+    {
+        $pdo = DB::connection()->getPdo();
+
+        $sql = "-- MobiPOS SQLite Dump
+";
+        $sql .= "-- Generated at: " . date('Y-m-d H:i:s') . "
+";
+        $sql .= "BEGIN TRANSACTION;
+
+";
+
+        $tables = DB::select("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name");
+
+        foreach ($tables as $table) {
+            $tbl = $table->name;
+            $quotedTable = '"' . str_replace('"', '""', $tbl) . '"';
+
+            $sql .= "DROP TABLE IF EXISTS $quotedTable;
+";
+            $sql .= $table->sql . ";
+
+";
+
+            foreach (DB::table($tbl)->cursor() as $row) {
+                $values = array_map(function ($val) use ($pdo) {
+                    if (is_null($val)) return 'NULL';
+                    if (is_int($val) || is_float($val)) return (string) $val;
+                    return $pdo->quote((string) $val);
+                }, array_values((array) $row));
+
+                $sql .= "INSERT INTO $quotedTable VALUES (" . implode(', ', $values) . ");
+";
+            }
+            $sql .= "
+";
+        }
+
+        $indexes = DB::select("SELECT sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL");
+        foreach ($indexes as $index) {
+            $sql .= $index->sql . ";
+";
+        }
+
+        $sql .= "
+COMMIT;
+";
         return $sql;
     }
 

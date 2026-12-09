@@ -64,13 +64,21 @@ class BackupToBunny extends Command
         }
 
         $sqlFile = $tempDir . '/database_' . $date . '.sql';
-        
+
         $this->info('Dumping Database...');
-        // Escape password for shell
-        $passwordArg = $dbPass ? "-p\"$dbPass\"" : "";
-        $dumpCommand = "mysqldump -h $dbHost -P $dbPort -u $dbUser $passwordArg $dbName > \"$sqlFile\"";
-        
-        exec($dumpCommand, $output, $returnVar);
+
+        if (config('database.default') === 'sqlite') {
+            // Offline install: the whole database is one file, so back up a copy of it.
+            $sqlFile = $tempDir . '/database_' . $date . '.sqlite';
+            \Illuminate\Support\Facades\DB::statement('VACUUM INTO ?', [$sqlFile]);
+            $returnVar = file_exists($sqlFile) ? 0 : 1;
+        } else {
+            // Escape password for shell
+            $passwordArg = $dbPass ? "-p\"$dbPass\"" : "";
+            $dumpCommand = "mysqldump -h $dbHost -P $dbPort -u $dbUser $passwordArg $dbName > \"$sqlFile\"";
+
+            exec($dumpCommand, $output, $returnVar);
+        }
 
         if ($returnVar !== 0) {
             $this->error('Failed to dump database.');
@@ -83,7 +91,7 @@ class BackupToBunny extends Command
         $zip = new ZipArchive();
         if ($zip->open($zipFile, ZipArchive::CREATE | ZipArchive::OVERWRITE) === TRUE) {
             // Add DB dump
-            $zip->addFile($sqlFile, 'database.sql');
+            $zip->addFile($sqlFile, 'database.' . pathinfo($sqlFile, PATHINFO_EXTENSION));
 
             // Add Assets (storage/app/public)
             $assetsPath = storage_path('app/public');

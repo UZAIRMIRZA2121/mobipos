@@ -11,6 +11,13 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // SQLite refuses to drop a column that still has an index on it.
+        if (Schema::getConnection()->getDriverName() === 'sqlite') {
+            Schema::table('products', function (Blueprint $table) {
+                $table->dropUnique(['imei_serial']);
+            });
+        }
+
         Schema::table('products', function (Blueprint $table) {
             $table->dropColumn('imei_serial');
         });

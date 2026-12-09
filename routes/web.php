@@ -9,7 +9,7 @@ use App\Http\Controllers\SaleController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
-    if (app()->environment('local')) {
+    if (app()->environment('local') || config('license.enforce')) {
         return redirect()->route('login');
     }
     return view('welcome');
@@ -222,6 +222,10 @@ Route::middleware('auth')->group(function () {
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
+
+// Offline license activation (only enforced when config('license.enforce') is on)
+Route::get('/activate', [\App\Http\Controllers\LicenseController::class, 'show'])->name('license.show');
+Route::post('/activate', [\App\Http\Controllers\LicenseController::class, 'activate'])->name('license.activate');
 
 // Staff Authentication Routes
 Route::get('/trial-ended', [\App\Http\Controllers\TrialController::class, 'show'])->name('trial.ended');
