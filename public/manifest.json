@@ -1,21 +1,23 @@
 {
   "name": "MobiPOS",
   "short_name": "MobiPOS",
-  "description": "Mobile Shop POS System",
+  "description": "Smart Business POS System",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#4f46e5",
   "icons": [
     {
-      "src": "/assets/logo/main-logo.png",
+      "src": "/assets/logo/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     },
     {
-      "src": "/assets/logo/main-logo.png",
+      "src": "/assets/logo/icon-512.png",
       "sizes": "512x512",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any maskable"
     }
   ]
 }
