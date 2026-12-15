@@ -381,6 +381,7 @@ function updateAlertBadge() {
   const meds = store.get('medicines');
   const count = meds.filter(m => isExpired(m.expiry) || isLowStock(m)).length;
   const badge = document.getElementById('alertBadge');
+  if (!badge) return;
   badge.textContent = count;
   badge.style.display = count > 0 ? 'inline-flex' : 'none';
 }
