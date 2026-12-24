@@ -16,7 +16,7 @@ class ExpenseController extends Controller
 
     public function apiIndex(Request $request)
     {
-        $query = Expense::where('user_id', Auth::id())->with('user')->orderBy('expense_date', 'desc');
+        $query = Expense::where('user_id', Auth::id())->with(['user', 'staff'])->orderBy('expense_date', 'desc');
         
         if ($request->has('start_date') && $request->start_date != '') {
             $query->whereDate('expense_date', '>=', $request->start_date);
@@ -39,6 +39,7 @@ class ExpenseController extends Controller
         ]);
 
         $validated['user_id'] = Auth::id();
+        $validated['staff_id'] = session('staff_id');
 
         $expense = Expense::create($validated);
         return response()->json(['message' => 'Expense added successfully', 'expense' => $expense]);

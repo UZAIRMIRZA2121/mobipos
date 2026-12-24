@@ -203,8 +203,9 @@ function buildProdCard(p) {
       try { p.meta_data = JSON.parse(p.meta_data); } catch(e) {}
   }
 
-  const inCart = cart.find(c => c.prodId == p.id);
-  const cartQty = inCart ? parseFloat(Number(inCart.qty).toFixed(3)) : 0;
+  const cartLines = cart.filter(c => c.prodId == p.id);
+  const inCart = cartLines.length > 0;
+  const cartQty = parseFloat(cartLines.reduce((s, c) => s + (parseFloat(c.qty) || 0), 0).toFixed(3));
   const availStock = parseFloat(Number(p.stock - cartQty).toFixed(3));
 
   const oos = (window.ACTIVE_MODULE !== 'fast_food' && availStock <= 0) || p.status === 'defective' || p.status === 'in_repair';
@@ -306,8 +307,9 @@ function buildProdCard(p) {
 }
 
 function buildProdRow(p) {
-  const inCart = cart.find(c => c.prodId == p.id);
-  const cartQty = inCart ? parseFloat(Number(inCart.qty).toFixed(3)) : 0;
+  const cartLines = cart.filter(c => c.prodId == p.id);
+  const inCart = cartLines.length > 0;
+  const cartQty = parseFloat(cartLines.reduce((s, c) => s + (parseFloat(c.qty) || 0), 0).toFixed(3));
   const availStock = parseFloat(Number(p.stock - cartQty).toFixed(3));
 
   const oos = (window.ACTIVE_MODULE !== 'fast_food' && availStock <= 0) || p.status === 'defective' || p.status === 'in_repair';
@@ -341,7 +343,7 @@ function buildProdRow(p) {
       <div>
         <div class="med-row-name">
           ${p.meta_data && p.meta_data.brand ? `<div style="font-size:10px; text-transform:uppercase; color:var(--text-muted); font-weight:700; letter-spacing:0.5px; margin-bottom:2px; line-height:1;">${p.meta_data.brand}</div>` : ''}
-          ${p.name} ${p.condition || p.color ? `<span style="font-size:11px; font-weight:normal; color:var(--primary);">(${[p.condition, p.color].filter(Boolean).join(' - ')})</span>` : ''} ${p.code ? `<span style="font-size:12px; color:var(--text-muted); font-weight:normal; margin-left:4px;">(Code: ${p.code})</span>` : ''} ${p.barcode ? `<span style="font-size:12px; color:var(--text-muted); font-weight:normal; margin-left:4px;">(Barcode: ${p.barcode})</span>` : ''} ${inCart ? `<span class="badge badge-success" style="font-size:10px">In cart ✕${inCart.qty}</span>` : ''}
+          ${p.name} ${p.condition || p.color ? `<span style="font-size:11px; font-weight:normal; color:var(--primary);">(${[p.condition, p.color].filter(Boolean).join(' - ')})</span>` : ''} ${p.code ? `<span style="font-size:12px; color:var(--text-muted); font-weight:normal; margin-left:4px;">(Code: ${p.code})</span>` : ''} ${p.barcode ? `<span style="font-size:12px; color:var(--text-muted); font-weight:normal; margin-left:4px;">(Barcode: ${p.barcode})</span>` : ''} ${inCart ? `<span class="badge badge-success" style="font-size:10px">In cart ✕${cartQty}</span>` : ''}
         </div>
         <div class="med-row-meta" style="margin-top: 4px;">
         ${p.storage ? p.storage + ' · ' : ''}
@@ -524,6 +526,12 @@ function addToCart(prodId) {
   if (!p) return;
   if ((window.ACTIVE_MODULE !== 'fast_food' && p.stock <= 0) || p.status === 'defective' || p.status === 'in_repair') { toast('Product is unavailable!', 'danger'); return; }
 
+  // CLOTH / FABRIC: ask meters vs suit
+  if (window.ACTIVE_MODULE === 'cloth' && (p.unit === 'meter')) {
+      openClothSellModal(p);
+      return;
+  }
+
   // IF IT IS SERIALIZED, prompt for IMEI selection
   if (window.ACTIVE_MODULE === 'mobile' && ['mobile', 'tablet', 'laptop'].includes(p.type)) {
      document.getElementById('imeiSelectProdId').value = p.id;
@@ -578,6 +586,157 @@ function addToCart(prodId) {
   renderCart();
   renderProdGrid();
   toast(`${p.name} added`, 'success');
+}
+
+// ============ CLOTH / FABRIC SELL ============
+let clothSellState = { prodId: null, mode: 'meter', perMeter: 0, suitPrice: 0, suitMeters: 3.5, stock: 0 };
+
+function clothMeta(p) {
+  let m = p.meta_data;
+  if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { m = {}; } }
+  return (m && m.cloth) ? m.cloth : {};
+}
+
+function cartMetersForProduct(prodId, exceptCartItemId) {
+  return cart.filter(c => c.prodId == prodId && c.cartItemId !== exceptCartItemId)
+             .reduce((s, c) => s + (parseFloat(c.qty) || 0), 0);
+}
+
+function openClothSellModal(p) {
+  const c = clothMeta(p);
+  clothSellState = {
+    prodId: p.id,
+    mode: 'meter',
+    perMeter: parseFloat(p.sale) - (parseFloat(p.discount) || 0),
+    suitPrice: parseFloat(c.suit_price) || 0,
+    suitMeters: parseFloat(c.suit_meters) || 3.5,
+    stock: parseFloat(p.stock) || 0,
+  };
+  document.getElementById('clothProdId').value = p.id;
+  document.getElementById('clothSellTitle').textContent = p.name;
+  document.getElementById('clothMeters').value = 1;
+  document.getElementById('clothSuits').value = 1;
+  const suitBtn = document.getElementById('clothModeSuitBtn');
+  if (clothSellState.suitPrice > 0 && clothSellState.suitMeters > 0) {
+    suitBtn.style.display = '';
+    document.getElementById('clothSuitInfo').textContent =
+      `1 suit = ${clothSellState.suitMeters} m · PKR ${clothSellState.suitPrice.toLocaleString()}`;
+  } else {
+    suitBtn.style.display = 'none';
+  }
+  const already = cartMetersForProduct(p.id, null);
+  document.getElementById('clothStockInfo').textContent = (+(clothSellState.stock - already).toFixed(2)) + ' m';
+  setClothMode('meter');
+  document.getElementById('clothSellModal').classList.remove('hidden');
+}
+
+function closeClothSellModal() {
+  document.getElementById('clothSellModal').classList.add('hidden');
+}
+
+function setClothMode(mode) {
+  clothSellState.mode = mode;
+  document.getElementById('clothModeMeterBtn').className = (mode === 'meter' ? 'btn btn-primary' : 'btn btn-outline');
+  document.getElementById('clothModeSuitBtn').className = (mode === 'suit' ? 'btn btn-primary' : 'btn btn-outline');
+  document.getElementById('clothMeterSection').style.display = (mode === 'meter' ? 'block' : 'none');
+  document.getElementById('clothSuitSection').style.display = (mode === 'suit' ? 'block' : 'none');
+  updateClothPreview();
+}
+
+function bumpClothMeters(d) {
+  const el = document.getElementById('clothMeters');
+  el.value = +Math.max(0, (parseFloat(el.value) || 0) + d).toFixed(2);
+  updateClothPreview();
+}
+
+function bumpClothSuits(d) {
+  const el = document.getElementById('clothSuits');
+  el.value = Math.max(0, Math.round((parseFloat(el.value) || 0) + d));
+  updateClothPreview();
+}
+
+function updateClothPreview() {
+  let meters, total;
+  if (clothSellState.mode === 'suit') {
+    const suits = Math.max(0, parseFloat(document.getElementById('clothSuits').value) || 0);
+    meters = suits * clothSellState.suitMeters;
+    total = suits * clothSellState.suitPrice;
+  } else {
+    meters = Math.max(0, parseFloat(document.getElementById('clothMeters').value) || 0);
+    total = meters * clothSellState.perMeter;
+  }
+  document.getElementById('clothPrevMeters').textContent = (+meters.toFixed(2)) + ' m';
+  document.getElementById('clothPrevTotal').textContent = 'PKR ' + (+total.toFixed(2)).toLocaleString();
+}
+
+function confirmClothSell() {
+  const p = store.get('products').find(x => x.id == clothSellState.prodId);
+  if (!p) return;
+  let meters, total, label, suitCount = null;
+  if (clothSellState.mode === 'suit') {
+    suitCount = Math.max(0, Math.round(parseFloat(document.getElementById('clothSuits').value) || 0));
+    if (suitCount <= 0) { toast('Enter suit count', 'warning'); return; }
+    meters = +(suitCount * clothSellState.suitMeters).toFixed(3);
+    total = +(suitCount * clothSellState.suitPrice).toFixed(2);
+    label = `${suitCount} suit (${+meters.toFixed(2)} m)`;
+  } else {
+    meters = +(Math.max(0, parseFloat(document.getElementById('clothMeters').value) || 0)).toFixed(3);
+    if (meters <= 0) { toast('Enter meters', 'warning'); return; }
+    total = +(meters * clothSellState.perMeter).toFixed(2);
+    label = `${+meters.toFixed(2)} m`;
+  }
+  const already = cartMetersForProduct(p.id, null);
+  if (already + meters > clothSellState.stock + 0.0001) {
+    toast('Not enough stock! Available: ' + (+(clothSellState.stock - already).toFixed(2)) + ' m', 'warning');
+    return;
+  }
+  const perUnit = meters > 0 ? +(total / meters).toFixed(4) : 0;
+  cart.push({
+    cartItemId: Date.now().toString() + Math.random().toString(36).slice(2, 6),
+    prodId: p.id, name: p.name, price: perUnit, qty: meters, sub: total,
+    maxStock: clothSellState.stock, image: p.image, unit: 'meter', type: '',
+    cloth: { mode: clothSellState.mode, suit_count: suitCount, suit_meters: clothSellState.suitMeters, suit_price: clothSellState.suitPrice, meters: meters, label: label }
+  });
+  closeClothSellModal();
+  renderCart();
+  renderProdGrid();
+  toast(`${p.name} — ${label} added`, 'success');
+}
+
+function applyClothQty(item, newValue) {
+  const p = store.get('products').find(x => x.id == item.prodId);
+  const maxStock = p ? (parseFloat(p.stock) || 0) : item.maxStock;
+  let meters, suitCount = null, label;
+  if (item.cloth.mode === 'suit') {
+    suitCount = Math.max(0, Math.round(newValue || 0));
+    if (suitCount <= 0) { removeFromCart(item.cartItemId); return; }
+    meters = +(suitCount * item.cloth.suit_meters).toFixed(3);
+    label = `${suitCount} suit (${+meters.toFixed(2)} m)`;
+  } else {
+    meters = Math.max(0, newValue || 0);
+    if (meters <= 0) { removeFromCart(item.cartItemId); return; }
+    meters = +meters.toFixed(3);
+    label = `${+meters.toFixed(2)} m`;
+  }
+  const others = cartMetersForProduct(item.prodId, item.cartItemId);
+  if (others + meters > maxStock + 0.0001) {
+    toast('Not enough stock! Available: ' + (+(maxStock - others).toFixed(2)) + ' m', 'warning');
+    renderCart();
+    return;
+  }
+  item.qty = meters;
+  item.sub = +(meters * item.price).toFixed(2);
+  item.cloth.meters = meters;
+  item.cloth.suit_count = suitCount;
+  item.cloth.label = label;
+  renderCart();
+  renderProdGrid();
+}
+
+function setClothQty(cartItemId, value) {
+  const item = cart.find(c => c.cartItemId === cartItemId);
+  if (!item) return;
+  applyClothQty(item, parseFloat(value));
 }
 
 // FAST FOOD VARIATION MODAL FUNCTIONS
@@ -818,7 +977,13 @@ function changeQty(identifier, delta, isCartItemId = false) {
       item = cart.find(c => c.prodId == identifier);
   }
   if (!item) return;
-  
+
+  if (item.cloth) {
+     const step = item.cloth.mode === 'suit' ? (item.cloth.suit_count + delta) : (item.qty + delta);
+     applyClothQty(item, step);
+     return;
+  }
+
   if (item.type && ['mobile', 'tablet', 'laptop'].includes(item.type)) {
      addToCart(item.prodId); // Re-open IMEI selection modal
      return;
@@ -955,7 +1120,7 @@ function renderCart() {
     return;
   }
 
-  tbody.innerHTML = cart.map(item =>
+  tbody.innerHTML = cart.map(item => item.cloth ? renderClothCartRow(item) :
     `<tr>
         <td>
           <div style="display:flex; align-items:center; gap:10px;">
@@ -988,6 +1153,41 @@ function renderCart() {
         </tr>`
   ).join('');
   renderCartSummary();
+}
+
+function renderClothCartRow(item) {
+  const img = (posFilter.showImage && item.image)
+    ? `<img src="/storage/${item.image}" style="width:32px; height:32px; object-fit:cover; border-radius:4px; flex-shrink:0;">`
+    : `<div style="width:32px; height:32px; background:var(--border-light); border-radius:4px; flex-shrink:0;"></div>`;
+  const stepLabel = item.cloth.mode === 'suit' ? 'suit' : 'm';
+  return `<tr>
+      <td>
+        <div style="display:flex; align-items:center; gap:10px;">
+          ${img}
+          <div>
+            <div class="cart-item-name" style="margin:0; line-height:1.2; font-weight:600;">${item.name}</div>
+            <div style="font-size:11px; color:var(--primary); font-weight:600; margin-top:2px;">${item.cloth.label}</div>
+          </div>
+        </div>
+      </td>
+      <td style="text-align:center">
+        <div class="qty-control" style="display:flex; align-items:center; justify-content:center;">
+          <button class="qty-btn" onclick="changeQty('${item.cartItemId}', -1, true)">−</button>
+          <input type="number" class="input input-sm qty-display" style="width: 64px; text-align: center; padding: 2px; margin: 0 4px;" step="any" value="${parseFloat(Number(item.cloth.mode === 'suit' ? item.cloth.suit_count : item.qty).toFixed(3))}" onchange="setClothQty('${item.cartItemId}', this.value)">
+          <button class="qty-btn" onclick="changeQty('${item.cartItemId}', 1, true)">+</button>
+        </div>
+        <div style="font-size:10px; color:var(--text-muted); margin-top:2px;">${stepLabel}${item.cloth.mode==='suit' ? ' · '+parseFloat(Number(item.qty).toFixed(2))+' m' : ''}</div>
+      </td>
+      <td style="text-align:right;">
+        <span style="font-size: 12px; font-weight: 600; color: var(--primary);">${(+item.price.toFixed(2)).toLocaleString()}/m</span>
+      </td>
+      <td style="text-align:right;">
+        <span style="font-size: 13px; font-weight: 600; color: var(--success);">${item.sub.toFixed(2)}</span>
+      </td>
+      <td style="text-align:right">
+        <button class="action-btn del" style="width:24px;height:24px;padding:4px;" onclick="removeFromCart('${item.cartItemId}')">${DEL_SVG}</button>
+      </td>
+    </tr>`;
 }
 
 function renderCartSummary() {
@@ -1088,7 +1288,10 @@ async function checkout() {
   const orderType = document.getElementById('posOrderType')?.value || null;
 
   let subtotal = 0;
-  cart.forEach(c => { subtotal += c.qty * c.price; });
+  // Use each line's stored subtotal (exact for cloth meter/suit lines) so the
+  // checkout total matches the on-screen summary and never drifts by rounding.
+  cart.forEach(c => { subtotal += (typeof c.sub === 'number' ? c.sub : c.qty * c.price); });
+  subtotal = +subtotal.toFixed(2);
   const taxAmt = subtotal * (tax / 100);
   const discAmt = subtotal * (discount / 100);
   const total = subtotal + taxAmt - discAmt;
@@ -1145,7 +1348,8 @@ async function checkout() {
       stock_units: c.stock_units || [],
       ff_var_name: c.ff_var_name || null,
       ff_var_price: c.ff_var_price || 0,
-      ff_addons: c.ff_addons || []
+      ff_addons: c.ff_addons || [],
+      cloth: c.cloth || null
     }))
   };
 

@@ -1,6 +1,23 @@
 @extends('layouts.app')
 
 @section('content')
+<style>
+  .priv-head { display:flex; align-items:center; justify-content:space-between; margin:26px 0 4px; }
+  .priv-head h4 { font-size:16px; font-weight:600; margin:0; }
+  .priv-all { display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:500; color:var(--primary); cursor:pointer; }
+  .priv-all input { width:16px; height:16px; accent-color:var(--primary); cursor:pointer; }
+  .priv-hint { font-size:13px; color:var(--text-muted); margin:0 0 16px; }
+  .priv-box { display:flex; flex-direction:column; gap:18px; }
+  .priv-group-label { display:block; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--text-light); margin-bottom:9px; }
+  .priv-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .priv-item { display:flex; align-items:center; gap:11px; padding:11px 13px; border:1.5px solid var(--border); border-radius:10px; cursor:pointer; transition:all .15s ease; background:var(--surface); }
+  .priv-item:hover { border-color:var(--primary); background:var(--primary-light); }
+  .priv-item input { width:18px; height:18px; accent-color:var(--primary); cursor:pointer; flex:none; }
+  .priv-item input:checked ~ .priv-name { color:var(--primary); font-weight:600; }
+  .priv-item:has(input:checked) { border-color:var(--primary); background:var(--primary-light); }
+  .priv-name { font-size:14px; font-weight:500; color:var(--text); }
+  @media (max-width:640px){ .priv-grid { grid-template-columns:1fr; } }
+</style>
 <main class="page-content">
 
     @if ($errors->any())
@@ -63,17 +80,17 @@
                   <td>
                       <div style="display:flex; gap:8px; align-items: center; flex-wrap:wrap;">
                           @if($staff->otp)
-                          <button type="button" class="action-btn" style="background:var(--primary-light); color:var(--primary);" onclick="toast('OTP for {{ $staff->name }} is: {{ $staff->otp }}')" title="Show OTP">
-                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                          <button type="button" class="action-btn" style="background:var(--primary-light); color:var(--primary); font-family:var(--mono,monospace); font-weight:700; letter-spacing:1px; width:auto; padding:0 10px; gap:6px;" onclick="toast('{{ $staff->name }} ka login code: {{ $staff->otp }}')" title="Login code — click to view (staff isi se login karega)">
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="15" height="15"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                              {{ $staff->otp }}
                           </button>
-                          @else
-                          <form action="{{ route('shop.staff.generate-otp', $staff->id) }}" method="POST" style="margin:0;" title="Generate New OTP">
+                          @endif
+                          <form action="{{ route('shop.staff.generate-otp', $staff->id) }}" method="POST" style="margin:0;" onsubmit="return confirm('Naya login code banayein? Purana code chalna band ho jayega.');" title="{{ $staff->otp ? 'Rotate login code' : 'Generate login code' }}">
                               @csrf
                               <button type="submit" class="action-btn" style="background:var(--primary-light); color:var(--primary);">
                                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.92-10.44l5.08-5.08"/></svg>
                               </button>
                           </form>
-                          @endif
 
                           @if($staff->is_online)
                           <form action="{{ route('shop.staff.force-offline', $staff->id) }}" method="POST" style="margin:0;" title="Force Offline" onsubmit="return confirm('Are you sure you want to disconnect this staff member?');">
@@ -141,18 +158,28 @@
               </div>
             </div>
 
-            <h4 style="margin-top: 24px; margin-bottom: 16px; font-size: 16px; font-weight: 600;">Assign Privileges</h4>
-            
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
-                @foreach($privileges as $privilege)
-                <label style="display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer;">
-                    <input type="checkbox" name="privileges[]" value="{{ $privilege->id }}" style="width: 18px; height: 18px;">
-                    <div style="display: flex; flex-direction: column;">
-                        <span style="font-weight: 500; font-size: 14px;">{{ $privilege->label }}</span>
-                        <span style="font-size: 12px; color: var(--text-muted);">{{ $privilege->name }}</span>
+            <div class="priv-head">
+              <h4>Assign Privileges</h4>
+              <label class="priv-all"><input type="checkbox" onchange="togglePrivs(this,'addPrivs')"> Select all</label>
+            </div>
+            <p class="priv-hint">Sirf wahi sections dikh rahe hain jo is store ko show hote hain. Jinhein access dena ho unhein check karein.</p>
+
+            <div id="addPrivs" class="priv-box">
+                @forelse($privileges as $group => $items)
+                <div class="priv-group">
+                    <span class="priv-group-label">{{ $group }}</span>
+                    <div class="priv-grid">
+                        @foreach($items as $p)
+                        <label class="priv-item">
+                            <input type="checkbox" name="privileges[]" value="{{ $p['id'] }}">
+                            <span class="priv-name">{{ $p['label'] }}</span>
+                        </label>
+                        @endforeach
                     </div>
-                </label>
-                @endforeach
+                </div>
+                @empty
+                <p class="priv-hint">No sections available for this store.</p>
+                @endforelse
             </div>
           </div>
           <div class="modal-footer">
@@ -198,18 +225,28 @@
               </div>
             </div>
 
-            <h4 style="margin-top: 24px; margin-bottom: 16px; font-size: 16px; font-weight: 600;">Assign Privileges</h4>
-            
-            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
-                @foreach($privileges as $privilege)
-                <label style="display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer;">
-                    <input type="checkbox" name="privileges[]" value="{{ $privilege->id }}" style="width: 18px; height: 18px;" {{ in_array($privilege->id, $staffPrivileges) ? 'checked' : '' }}>
-                    <div style="display: flex; flex-direction: column;">
-                        <span style="font-weight: 500; font-size: 14px;">{{ $privilege->label }}</span>
-                        <span style="font-size: 12px; color: var(--text-muted);">{{ $privilege->name }}</span>
+            <div class="priv-head">
+              <h4>Assign Privileges</h4>
+              <label class="priv-all"><input type="checkbox" onchange="togglePrivs(this,'editPrivs_{{ $staff->id }}')"> Select all</label>
+            </div>
+            <p class="priv-hint">Sirf is store ke sections dikh rahe hain. Check/uncheck karke access dein ya hatayein.</p>
+
+            <div id="editPrivs_{{ $staff->id }}" class="priv-box">
+                @forelse($privileges as $group => $items)
+                <div class="priv-group">
+                    <span class="priv-group-label">{{ $group }}</span>
+                    <div class="priv-grid">
+                        @foreach($items as $p)
+                        <label class="priv-item">
+                            <input type="checkbox" name="privileges[]" value="{{ $p['id'] }}" {{ in_array($p['id'], $staffPrivileges) ? 'checked' : '' }}>
+                            <span class="priv-name">{{ $p['label'] }}</span>
+                        </label>
+                        @endforeach
                     </div>
-                </label>
-                @endforeach
+                </div>
+                @empty
+                <p class="priv-hint">No sections available for this store.</p>
+                @endforelse
             </div>
         </div>
         <div class="modal-footer">
@@ -221,6 +258,14 @@
     @endforeach
 
 </main>
+
+<script>
+    function togglePrivs(master, containerId) {
+        var box = document.getElementById(containerId);
+        if (!box) return;
+        box.querySelectorAll('input[type="checkbox"]').forEach(function(cb){ cb.checked = master.checked; });
+    }
+</script>
 
 @if ($errors->any())
 <script>

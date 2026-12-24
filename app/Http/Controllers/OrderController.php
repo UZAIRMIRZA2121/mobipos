@@ -27,7 +27,7 @@ class OrderController extends Controller
 
     public function apiIndex(Request $request)
     {
-        $query = Order::where('user_id', Auth::id())->where('is_installment', 0)->with(['items.product', 'buyer'])->orderBy('created_at', 'desc');
+        $query = Order::where('user_id', Auth::id())->where('is_installment', 0)->with(['items.product', 'buyer', 'staff'])->orderBy('created_at', 'desc');
         
         if ($request->has('search') && $request->search != '') {
             $search = $request->search;
@@ -242,6 +242,7 @@ class OrderController extends Controller
             'items.*.price' => 'required|numeric',
             'items.*.stock_units' => 'nullable|array',
             'items.*.stock_units.*' => 'exists:product_stock_units,id',
+            'items.*.cloth' => 'nullable|array',
         ]);
 
         try {
@@ -266,6 +267,7 @@ class OrderController extends Controller
                 'order_type' => $request->order_type,
                 'is_installment' => ($request->payment_method === 'installment' || $request->is_installment == 1) ? 1 : 0,
                 'user_id' => Auth::id(),
+                'staff_id' => session('staff_id'),
                 'installment_calculation_method' => $request->installment_calculation_method ?? 'method1',
             ]);
 
@@ -280,6 +282,9 @@ class OrderController extends Controller
                 }
                 if (!empty($itemData['ff_addons'])) {
                     $meta_data['ff_addons'] = $itemData['ff_addons'];
+                }
+                if (!empty($itemData['cloth'])) {
+                    $meta_data['cloth'] = $itemData['cloth'];
                 }
 
                 $orderItem = OrderItem::create([
@@ -368,6 +373,7 @@ class OrderController extends Controller
 
                 $installment = \App\Models\Installment::create([
                     'user_id' => \Illuminate\Support\Facades\Auth::id(),
+                    'staff_id' => session('staff_id'),
                     'order_id' => $order->id,
                     'customer_id' => $request->buyer_id,
                     'total_amount' => $request->total,

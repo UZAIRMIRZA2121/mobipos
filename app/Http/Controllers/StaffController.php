@@ -9,16 +9,40 @@ class StaffController extends Controller
     /**
      * Display a listing of the resource.
      */
+    /**
+     * Privileges a store can assign to staff, grouped by sidebar section.
+     * Only the links this store actually shows (based on its business type)
+     * are offered, so privileges always mirror the store's own sidebar.
+     */
+    private function storePrivileges()
+    {
+        \App\Models\Privilege::syncFromCatalog();
+
+        $businessType = optional(auth()->user()->storeSetting)->business_type;
+        $items = \App\Support\StoreNavigation::forBusinessType($businessType);
+        $idByRoute = \App\Models\Privilege::pluck('id', 'route_name');
+
+        return collect($items)
+            ->map(fn ($item) => [
+                'id'    => $idByRoute[$item['route']] ?? null,
+                'label' => $item['label'],
+                'route' => $item['route'],
+                'group' => $item['group'],
+            ])
+            ->filter(fn ($item) => $item['id'] !== null)
+            ->groupBy('group');
+    }
+
     public function index()
     {
         $staffs = \App\Models\Staff::where('user_id', auth()->id())->get();
-        $privileges = \App\Models\Privilege::all();
+        $privileges = $this->storePrivileges();
         return view('shop.staff.index', compact('staffs', 'privileges'));
     }
 
     public function create()
     {
-        $privileges = \App\Models\Privilege::all();
+        $privileges = $this->storePrivileges();
         return view('shop.staff.create', compact('privileges'));
     }
 
@@ -45,7 +69,7 @@ class StaffController extends Controller
     public function edit(string $id)
     {
         $staff = \App\Models\Staff::where('user_id', auth()->id())->findOrFail($id);
-        $privileges = \App\Models\Privilege::all();
+        $privileges = $this->storePrivileges();
         $staffPrivileges = $staff->privileges ? explode(',', $staff->privileges) : [];
         return view('shop.staff.edit', compact('staff', 'privileges', 'staffPrivileges'));
     }

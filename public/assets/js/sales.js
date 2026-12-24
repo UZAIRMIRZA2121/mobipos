@@ -150,14 +150,18 @@ function buildInvoiceHTML(inv, ledgerHtml = '') {
   // Build item rows
   const itemRows = inv.items.map(it => {
     const isRef = it.is_refunded || inv.payment_status === 'refunded';
+    let cm = it.meta_data; if (typeof cm === 'string') { try { cm = JSON.parse(cm); } catch (e) { cm = null; } }
+    const clothLabel = (cm && cm.cloth && cm.cloth.label) ? cm.cloth.label : null;
+    const qtyDisp = clothLabel ? (parseFloat(it.qty).toFixed(2) + ' m') : it.qty;
     return `
     <tr style="${isRef ? 'background:#fff5f5;' : ''}">
       <td>
         ${isRef ? '<span style="background:#dc2626; color:#fff; font-size:8px; font-weight:bold; padding:1px 4px; border-radius:2px; margin-right:3px;">REFUNDED</span>' : ''}
         <span class="r-item-name" style="${isRef ? 'text-decoration:line-through; color:#b91c1c;' : ''}">${it.product ? it.product.name : (it.name || 'Unknown')}</span>
+        ${clothLabel ? `<div style="font-size: 8px; color: #0369a1; margin-top: 2px;">${clothLabel}</div>` : ''}
         ${it.imeis ? `<div style="font-size: 8px; color: #555; margin-top: 2px; ${isRef ? 'text-decoration:line-through;' : ''}">IMEI/SN: ${it.imeis}</div>` : ''}
       </td>
-      <td style="text-align:center; ${isRef ? 'text-decoration:line-through; color:#dc2626;' : ''}">${it.qty}</td>
+      <td style="text-align:center; ${isRef ? 'text-decoration:line-through; color:#dc2626;' : ''}">${qtyDisp}</td>
       <td style="text-align:right">${parseFloat(it.price).toFixed(0)}</td>
       <td style="text-align:right; ${isRef ? 'text-decoration:line-through; color:#9ca3af;' : ''}">
         ${parseFloat(it.sub || (it.qty * it.price)).toFixed(0)}
@@ -365,7 +369,7 @@ async function renderSales(page = 1) {
     tbody.innerHTML = list.length ?
       list.map(i => `<tr>
           <td><span class="badge badge-primary" style="font-family:var(--mono)">${i.id}</span></td>
-          <td>${i.buyer ? i.buyer.name : 'Walk-in'}</td>
+          <td>${i.buyer ? i.buyer.name : 'Walk-in'}${i.staff ? `<div style="font-size:11px;color:#0369a1;margin-top:3px;">By ${i.staff.name}</div>` : ''}</td>
           <td>${i.items.reduce((s, x) => s + parseInt(x.qty), 0)}</td>
           <td style="white-space:nowrap">${fmtCur(i.subtotal)}</td>
           <td style="white-space:nowrap">${fmtCur(i.discount)}</td>

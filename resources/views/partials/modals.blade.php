@@ -195,9 +195,15 @@
             </div>
           </div>
         </div>
-        <div class="form-group"><label>Stock Quantity</label><input type="number" id="prodStock" class="input" min="0" value="1" step="any" oninput="if(typeof renderImeiFields === 'function') renderImeiFields()"/></div>
-        <div class="form-group module-field module-cosmetics module-garments module-shoes module-retail_grocery module-toys module-fast_food"><label>Unit</label><select id="prodUnit" class="input"><option value="pcs">Pieces (pcs)</option><option value="kg">Kilograms (kg)</option><option value="g">Grams (g)</option><option value="liters">Liters (L)</option></select></div>
-        
+        <div class="form-group"><label id="prodStockLabel">Stock Quantity</label><input type="number" id="prodStock" class="input" min="0" value="1" step="any" oninput="if(typeof renderImeiFields === 'function') renderImeiFields()"/><small id="prodStockHint" class="module-field module-cloth" style="display:none; color:var(--text-muted); font-size:11px; margin-top:4px;">Total meters (auto = Thaan × meters per thaan). Editable.</small></div>
+        <div class="form-group module-field module-cosmetics module-garments module-shoes module-retail_grocery module-toys module-fast_food module-cloth"><label>Unit</label><select id="prodUnit" class="input"><option value="pcs">Pieces (pcs)</option><option value="meter">Meters (m)</option><option value="kg">Kilograms (kg)</option><option value="g">Grams (g)</option><option value="liters">Liters (L)</option></select></div>
+
+        <!-- Cloth / Fabric Specific Fields -->
+        <div class="form-group module-field module-cloth"><label>No. of Thaan (bolts)</label><input type="number" id="prodThanCount" class="input" min="0" step="any" placeholder="e.g. 10" oninput="if(typeof recalcClothStock==='function') recalcClothStock()"/></div>
+        <div class="form-group module-field module-cloth"><label>Meters per Thaan</label><input type="number" id="prodMetersPerThan" class="input" min="0" step="any" placeholder="e.g. 50" oninput="if(typeof recalcClothStock==='function') recalcClothStock()"/></div>
+        <div class="form-group module-field module-cloth"><label>Price per Suit (PKR)</label><input type="number" id="prodSuitPrice" class="input" min="0" step="0.01" placeholder="One suit ka rate"/></div>
+        <div class="form-group module-field module-cloth"><label>Meters per Suit</label><input type="number" id="prodSuitMeters" class="input" min="0" step="any" value="3.5" placeholder="e.g. 3.5"/></div>
+
         <!-- Module Specific Fields -->
         <div class="form-group module-field module-cosmetics module-garments module-shoes module-retail_grocery"><label>Brand</label><input type="text" id="prodBrand" class="input" placeholder="e.g. Nike, L'Oreal"/></div>
         
@@ -210,7 +216,7 @@
         <div class="form-group module-field module-mobile module-garments module-shoes"><label>Color</label><input type="text" id="prodColor" class="input" placeholder="e.g. Space Black, Red"/></div>
         <div class="form-group module-field module-mobile" id="groupStorage"><label>Storage</label><input type="text" id="prodStorage" class="input" placeholder="e.g. 256GB"/></div>
         <div class="form-group"><label>Purchase Price (PKR)</label><input type="number" id="prodPurchase" class="input" min="0" step="0.01"/></div>
-        <div class="form-group"><label>Sale Price (PKR) *</label><input type="number" id="prodSale" class="input" min="0" step="0.01"/></div>
+        <div class="form-group"><label id="prodSaleLabel">Sale Price (PKR) *</label><input type="number" id="prodSale" class="input" min="0" step="0.01"/></div>
         <div class="form-group"><label>Discount (PKR)</label><input type="number" id="prodDiscount" class="input" min="0" step="0.01" placeholder="Flat discount amount"/></div>
         
         <!-- Fast Food Specific Fields -->

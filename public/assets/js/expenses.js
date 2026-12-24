@@ -20,7 +20,7 @@ async function renderExpenses() {
               <td style="font-weight: 500">${e.title}</td>
               <td style="color: var(--text-muted); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${e.description || ''}">${e.description || '-'}</td>
               <td style="font-weight: 600">${fmtCur(e.amount)}</td>
-              <td>${e.user ? e.user.name : '-'}</td>
+              <td>${e.staff ? `<span style="color:#0369a1;font-weight:600;">${e.staff.name}</span> <span style="font-size:11px;color:#6b7280;">(Staff)</span>` : (e.user ? e.user.name : '-')}</td>
               <td class="text-right">
                   <button class="btn btn-ghost" onclick='editExpense(${JSON.stringify(e).replace(/'/g, "&apos;")})'>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>

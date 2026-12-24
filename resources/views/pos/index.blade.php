@@ -232,6 +232,62 @@
         </div>
     </div>
 
+    <!-- Cloth / Fabric Sell Modal -->
+    <div class="modal-overlay hidden" id="clothSellModal" style="z-index: 10000;">
+        <div class="modal" style="max-width: 420px;">
+            <div class="modal-header">
+                <h3 id="clothSellTitle">Sell Fabric</h3>
+                <button class="modal-close" onclick="closeClothSellModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="clothProdId" />
+                <div style="display:flex; gap:10px; margin-bottom:16px;">
+                    <button type="button" id="clothModeMeterBtn" class="btn btn-primary" style="flex:1; height:46px; font-weight:700;" onclick="setClothMode('meter')">Meters</button>
+                    <button type="button" id="clothModeSuitBtn" class="btn btn-outline" style="flex:1; height:46px; font-weight:700;" onclick="setClothMode('suit')">Suit</button>
+                </div>
+
+                <div id="clothMeterSection">
+                    <label style="font-size:13px; color:var(--text-muted);">How many meters?</label>
+                    <input type="number" id="clothMeters" class="input" min="0" step="any" value="1" style="font-size:20px; text-align:center; height:52px;" oninput="updateClothPreview()"/>
+                    <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px;">
+                        <button class="btn btn-outline" onclick="bumpClothMeters(0.5)">+0.5</button>
+                        <button class="btn btn-outline" onclick="bumpClothMeters(1)">+1</button>
+                        <button class="btn btn-outline" onclick="bumpClothMeters(5)">+5</button>
+                        <button class="btn btn-outline" onclick="bumpClothMeters(-1)">−1</button>
+                    </div>
+                </div>
+
+                <div id="clothSuitSection" style="display:none;">
+                    <label style="font-size:13px; color:var(--text-muted);">How many suits?</label>
+                    <input type="number" id="clothSuits" class="input" min="0" step="1" value="1" style="font-size:20px; text-align:center; height:52px;" oninput="updateClothPreview()"/>
+                    <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:10px;">
+                        <button class="btn btn-outline" onclick="bumpClothSuits(1)">+1</button>
+                        <button class="btn btn-outline" onclick="bumpClothSuits(2)">+2</button>
+                        <button class="btn btn-outline" onclick="bumpClothSuits(5)">+5</button>
+                        <button class="btn btn-outline" onclick="bumpClothSuits(-1)">−1</button>
+                    </div>
+                    <p id="clothSuitInfo" style="font-size:12px; color:var(--text-muted); margin-top:8px;"></p>
+                </div>
+
+                <div style="margin-top:16px; padding:12px; background:var(--surface); border-radius:10px;">
+                    <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-muted);">
+                        <span>Meters:</span><strong id="clothPrevMeters" style="color:var(--text);">0</strong>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:13px; color:var(--text-muted); margin-top:4px;">
+                        <span>In stock:</span><span id="clothStockInfo">—</span>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; font-size:18px; font-weight:800; margin-top:8px;">
+                        <span>Total:</span><span id="clothPrevTotal" style="color:var(--primary);">PKR 0</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer" style="display:flex; gap:10px;">
+                <button class="btn btn-ghost" style="flex:1;" onclick="closeClothSellModal()">Cancel</button>
+                <button class="btn btn-primary" style="flex:1;" onclick="confirmClothSell()">Add to Cart</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Fast Food Variation Modal -->
     <div class="modal-overlay hidden" id="posVariationModal" style="z-index: 10000;">
         <div class="modal" style="max-width: 450px;">

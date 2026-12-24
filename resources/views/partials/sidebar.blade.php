@@ -57,7 +57,7 @@
         Sales History
       </a>
       @endif
-      @if(!Auth::user()->storeSetting || Auth::user()->storeSetting->business_type === 'mobile')
+      @if((!Auth::user()->storeSetting || Auth::user()->storeSetting->business_type === 'mobile') && Auth::user()->hasPrivilege('shop.installments.index'))
       <a class="nav-item {{ request()->routeIs('shop.installments.*') ? 'active' : '' }}" href="{{ route('shop.installments.index') }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
         Installments
@@ -80,16 +80,19 @@
       @endif
       
       @if(Auth::user()->storeSetting && Auth::user()->storeSetting->business_type == 'fast_food')
-   
+      @if(Auth::user()->hasPrivilege('shop.variations.index'))
       <a class="nav-item {{ request()->routeIs('shop.variations.*') ? 'active' : '' }}" href="{{ route('shop.variations.index') }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
         Variations
       </a>
+      @endif
 
+      @if(Auth::user()->hasPrivilege('shop.addons.index'))
       <a class="nav-item {{ request()->routeIs('shop.addons.*') ? 'active' : '' }}" href="{{ route('shop.addons.index') }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         Add-ons
       </a>
+      @endif
       @endif
 
       @if(Auth::user()->hasPrivilege('shop.products.index'))

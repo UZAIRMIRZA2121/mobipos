@@ -13,7 +13,7 @@ class InstallmentController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Installment::with(['customer', 'order.items.product', 'payments'])->where('user_id', Auth::id())->latest();
+        $query = Installment::with(['customer', 'order.items.product', 'payments', 'staff'])->where('user_id', Auth::id())->latest();
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -26,60 +26,91 @@ class InstallmentController extends Controller
             });
         }
 
-        if ($request->filled('start_date') && $request->filled('end_date')) {
-            $query->whereBetween('created_at', [
-                $request->start_date . ' 00:00:00', 
-                $request->end_date . ' 23:59:59'
-            ]);
-        }
+        $all = $query->get();
 
-        if ($request->filled('status_filter')) {
-            $statusFilter = $request->status_filter;
-            if ($statusFilter === 'this_month_paid') {
-                $query->whereHas('payments', function($q) {
-                    $q->whereMonth('payment_date', now()->month)
-                      ->whereYear('payment_date', now()->year);
-                });
-            } elseif ($statusFilter === 'this_month_unpaid') {
-                $query->whereDoesntHave('payments', function($q) {
-                    $q->whereMonth('payment_date', now()->month)
-                      ->whereYear('payment_date', now()->year);
-                })->where('status', '!=', 'Completed');
-            }
-        }
-
-        $installments = $query->get();
-        
-        $sumTotalAmount = $installments->sum('total_amount');
-        $sumTotalPaid = $installments->sum('down_payment') + $installments->sum(function($inst) {
-            return $inst->payments->sum('amount');
-        });
-        $sumUnpaidAmount = $sumTotalAmount - $sumTotalPaid;
-
-        $sumActualProfit = 0;
-        $sumPendingProfit = 0;
-
-        foreach ($installments as $installment) {
+        // Per-installment profit/cost — used by the table's Profit column and the
+        // all-time totals. Attached to each model so the view can read them.
+        foreach ($all as $installment) {
             $totalCost = $installment->order ? $installment->order->items->sum(function($item) {
                 return $item->buy_price * $item->qty;
             }) : 0;
-            
+
             $expectedProfit = $installment->total_amount - $totalCost;
             $totalPaid = $installment->down_payment + $installment->payments->sum('amount');
-            
             $profitMargin = $installment->total_amount > 0 ? ($expectedProfit / $installment->total_amount) : 0;
-            $actualProfit = $totalPaid * $profitMargin;
-            $pendingProfit = $expectedProfit - $actualProfit;
-            
-            $installment->actual_profit = $actualProfit;
-            $installment->pending_profit = $pendingProfit;
+
+            $installment->cost_total = $totalCost;
+            $installment->profit_margin = $profitMargin;
+            $installment->actual_profit = $totalPaid * $profitMargin;
+            $installment->pending_profit = $expectedProfit - ($totalPaid * $profitMargin);
             $installment->expected_profit = $expectedProfit;
-            
-            $sumActualProfit += $actualProfit;
-            $sumPendingProfit += $pendingProfit;
+            $installment->total_paid_calc = $totalPaid;
+            $installment->remaining_calc = $installment->total_amount - $totalPaid;
         }
 
-        return view('installments.index', compact('installments', 'sumTotalAmount', 'sumTotalPaid', 'sumUnpaidAmount', 'sumActualProfit', 'sumPendingProfit'));
+        // The page always shows a collection period. By default that is the
+        // current calendar month; the user can pick any custom range.
+        $isCustomRange = $request->filled('start_date') && $request->filled('end_date');
+        if ($isCustomRange) {
+            $rangeStart = $request->input('start_date');
+            $rangeEnd = $request->input('end_date');
+        } else {
+            $rangeStart = now()->startOfMonth()->format('Y-m-d');
+            $rangeEnd = now()->endOfMonth()->format('Y-m-d');
+        }
+        $dateRangeActive = true;
+
+        // Collection-month view: only installments whose monthly instalment is
+        // DUE within the period. Figures are for that period's dues.
+        $start = \Illuminate\Support\Carbon::parse($rangeStart)->startOfDay();
+        $end = \Illuminate\Support\Carbon::parse($rangeEnd)->endOfDay();
+
+        $sumTotalAmount = 0;   // Due this period
+        $sumTotalPaid = 0;     // Collected this period
+        $sumUnpaidAmount = 0;  // Pending this period
+        $sumActualProfit = 0;  // Profit collected this period
+        $sumPendingProfit = 0; // Profit pending this period
+        $sumInvestment = 0;    // Cost portion of this period's dues
+        $countCovered = 0;     // installments with a paid instalment due this period
+        $countPending = 0;     // installments with an unpaid instalment due this period
+
+        foreach ($all as $installment) {
+            $sched = $installment->scheduleInRange($start, $end);
+            if (empty($sched)) {
+                continue;
+            }
+
+            $dueInPeriod = array_sum(array_column($sched, 'amount'));
+            $paidInPeriod = array_sum(array_column($sched, 'paid'));
+            $unpaidInPeriod = array_sum(array_column($sched, 'unpaid'));
+            $margin = $installment->profit_margin;
+
+            $sumTotalAmount += $dueInPeriod;
+            $sumTotalPaid += $paidInPeriod;
+            $sumUnpaidAmount += $unpaidInPeriod;
+            $sumActualProfit += $paidInPeriod * $margin;
+            $sumPendingProfit += $unpaidInPeriod * $margin;
+            $sumInvestment += $dueInPeriod * (1 - $margin);
+
+            if ($unpaidInPeriod > 0.5) {
+                $countPending++;
+            } else {
+                $countCovered++;
+            }
+        }
+
+        // The table always lists every installment (search still applies); only
+        // the summary cards + counts above reflect the selected period/month.
+        $installments = $all;
+        $countDue = $countCovered + $countPending; // installments due this period
+        $countTotal = $all->count();               // total records
+
+        return view('installments.index', compact(
+            'installments', 'sumTotalAmount', 'sumTotalPaid', 'sumUnpaidAmount',
+            'sumActualProfit', 'sumPendingProfit', 'sumInvestment',
+            'countCovered', 'countPending', 'countDue', 'countTotal',
+            'dateRangeActive', 'isCustomRange', 'rangeStart', 'rangeEnd'
+        ));
     }
 
     public function show($id)

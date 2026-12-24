@@ -187,7 +187,18 @@ function editProduct(id = null) {
        if(prodWeight) prodWeight.value = meta.weight || '';
        const prodExpiry = document.getElementById('prodExpiry');
        if(prodExpiry) prodExpiry.value = meta.expiry_date || '';
-       
+
+       // Cloth / fabric fields
+       const cloth = meta.cloth || {};
+       const prodThanCount = document.getElementById('prodThanCount');
+       if(prodThanCount) prodThanCount.value = cloth.than_count || '';
+       const prodMetersPerThan = document.getElementById('prodMetersPerThan');
+       if(prodMetersPerThan) prodMetersPerThan.value = cloth.meters_per_than || '';
+       const prodSuitPrice = document.getElementById('prodSuitPrice');
+       if(prodSuitPrice) prodSuitPrice.value = cloth.suit_price || '';
+       const prodSuitMeters = document.getElementById('prodSuitMeters');
+       if(prodSuitMeters) prodSuitMeters.value = cloth.suit_meters || 3.5;
+
        if (meta.fast_food) {
            window.ffState = meta.fast_food;
            const prodPrepareType = document.getElementById('prodPrepareType');
@@ -227,18 +238,20 @@ function editProduct(id = null) {
   } else {
     document.getElementById('prodModalTitle').textContent = 'Add Product';
     document.getElementById('prodId').value = '';
-    ['prodName', 'prodCode', 'prodBarcode', 'prodColor', 'prodStorage', 'prodBrand', 'prodSize', 'prodWeight', 'prodExpiry', 'prodPurchase', 'prodSale', 'prodDiscount', 'prodImage', 'prodBuyer'].forEach(id => {
+    ['prodName', 'prodCode', 'prodBarcode', 'prodColor', 'prodStorage', 'prodBrand', 'prodSize', 'prodWeight', 'prodExpiry', 'prodPurchase', 'prodSale', 'prodDiscount', 'prodImage', 'prodBuyer', 'prodThanCount', 'prodMetersPerThan', 'prodSuitPrice'].forEach(id => {
       const el = document.getElementById(id);
       if(el) el.value = '';
     });
+    const suitMetersEl = document.getElementById('prodSuitMeters');
+    if(suitMetersEl) suitMetersEl.value = '3.5';
     if (typeof clearPhoto === 'function') clearPhoto();
     document.getElementById('existingImageContainer').style.display = 'none';
     document.getElementById('prodImageDeleted').value = '0';
     document.getElementById('prodType').value = 'mobile';
     document.getElementById('prodCondition').value = 'new';
     document.getElementById('prodStatus').value = 'in_stock';
-    document.getElementById('prodStock').value = '1';
-    if (document.getElementById('prodUnit')) document.getElementById('prodUnit').value = 'pcs';
+    document.getElementById('prodStock').value = (window.ACTIVE_MODULE === 'cloth') ? '' : '1';
+    if (document.getElementById('prodUnit')) document.getElementById('prodUnit').value = (window.ACTIVE_MODULE === 'cloth') ? 'meter' : 'pcs';
     document.getElementById('prodCategory').value = '';
     const prodPrepareType = document.getElementById('prodPrepareType');
     if(prodPrepareType) prodPrepareType.value = 'made_to_order';
@@ -404,12 +417,41 @@ function toggleProductFields() {
       const unitField = document.getElementById('prodUnit')?.closest('.form-group');
       const barcodeField = document.getElementById('prodBarcode')?.closest('.form-group');
       const codeField = document.getElementById('prodCode')?.closest('.form-group');
-      
+
       if (stockField) stockField.style.display = 'block';
       if (purchaseField) purchaseField.style.display = 'block';
       if (unitField) unitField.style.display = (activeModule === 'mobile') ? 'none' : 'block';
       if (barcodeField) barcodeField.style.display = 'block';
       if (codeField) codeField.style.display = 'block';
+  }
+
+  // Cloth / fabric: sold in meters. Relabel price & stock, default unit to meters.
+  const saleLabel = document.getElementById('prodSaleLabel');
+  const stockLabel = document.getElementById('prodStockLabel');
+  const stockHint = document.getElementById('prodStockHint');
+  if (activeModule === 'cloth') {
+      const unitEl = document.getElementById('prodUnit');
+      if (unitEl && !unitEl.value) unitEl.value = 'meter';
+      if (saleLabel) saleLabel.textContent = 'Price per Meter (PKR) *';
+      if (stockLabel) stockLabel.textContent = 'Stock (Total Meters)';
+      if (stockHint) stockHint.style.display = 'block';
+  } else {
+      if (saleLabel) saleLabel.textContent = 'Sale Price (PKR) *';
+      if (stockLabel) stockLabel.textContent = 'Stock Quantity';
+      if (stockHint) stockHint.style.display = 'none';
+  }
+}
+
+// Cloth: auto-calculate total meters stock from Thaan count x meters-per-thaan.
+function recalcClothStock() {
+  const thanEl = document.getElementById('prodThanCount');
+  const mptEl = document.getElementById('prodMetersPerThan');
+  const stockEl = document.getElementById('prodStock');
+  if (!thanEl || !mptEl || !stockEl) return;
+  const than = parseFloat(thanEl.value);
+  const mpt = parseFloat(mptEl.value);
+  if (!isNaN(than) && !isNaN(mpt) && than > 0 && mpt > 0) {
+    stockEl.value = +(than * mpt).toFixed(2);
   }
 }
 
@@ -483,7 +525,17 @@ async function saveProduct() {
       window.ffState.prepare_type = document.getElementById('prodPrepareType') ? document.getElementById('prodPrepareType').value : 'made_to_order';
       meta_data.fast_food = window.ffState;
   }
-  
+
+  if (activeModule === 'cloth') {
+      const num = (id) => { const el = document.getElementById(id); const v = el ? parseFloat(el.value) : NaN; return isNaN(v) ? null : v; };
+      meta_data.cloth = {
+          than_count: num('prodThanCount'),
+          meters_per_than: num('prodMetersPerThan'),
+          suit_price: num('prodSuitPrice'),
+          suit_meters: num('prodSuitMeters') || 3.5,
+      };
+  }
+
   formData.append('meta_data', JSON.stringify(meta_data));
 
   const catId = parseInt(document.getElementById('prodCategory').value);

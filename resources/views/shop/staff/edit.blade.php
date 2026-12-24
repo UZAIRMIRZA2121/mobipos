@@ -64,21 +64,25 @@
 
                 <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 30px 0;">
 
-                <h4 style="margin-bottom: 16px; font-size: 16px; font-weight: 600;">Assign Privileges</h4>
-                <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 20px;">Select the sections this staff member is allowed to access.</p>
+                <h4 style="margin-bottom: 6px; font-size: 16px; font-weight: 600;">Assign Privileges</h4>
+                <p style="font-size: 14px; color: var(--text-muted); margin-bottom: 20px;">Only the sections this store shows are listed. Check or uncheck to grant or remove access.</p>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
-                    @foreach($privileges as $privilege)
-                    <label style="display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--border-color); border-radius: 8px; cursor: pointer; transition: all 0.2s ease; @if(in_array($privilege->id, old('privileges', $staffPrivileges))) background-color: var(--primary-light); border-color: var(--primary); @endif">
-                        <input type="checkbox" name="privileges[]" value="{{ $privilege->id }}" style="width: 18px; height: 18px;" 
-                            {{ in_array($privilege->id, old('privileges', $staffPrivileges)) ? 'checked' : '' }}>
-                        <div style="display: flex; flex-direction: column;">
-                            <span style="font-weight: 500; font-size: 14px;">{{ $privilege->label }}</span>
-                            <span style="font-size: 12px; color: var(--text-muted);">Route: {{ $privilege->route_name }}</span>
-                        </div>
-                    </label>
-                    @endforeach
+                @forelse($privileges as $group => $items)
+                <div style="margin-bottom: 18px;">
+                    <span style="display:block; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--text-light); margin-bottom:9px;">{{ $group }}</span>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        @foreach($items as $p)
+                        <label style="display: flex; align-items: center; gap: 11px; padding: 11px 13px; border: 1.5px solid var(--border); border-radius: 10px; cursor: pointer; @if(in_array($p['id'], old('privileges', $staffPrivileges))) background-color: var(--primary-light); border-color: var(--primary); @endif">
+                            <input type="checkbox" name="privileges[]" value="{{ $p['id'] }}" style="width: 18px; height: 18px;"
+                                {{ in_array($p['id'], old('privileges', $staffPrivileges)) ? 'checked' : '' }}>
+                            <span style="font-weight: 500; font-size: 14px;">{{ $p['label'] }}</span>
+                        </label>
+                        @endforeach
+                    </div>
                 </div>
+                @empty
+                <p style="font-size: 14px; color: var(--text-muted);">No sections available for this store.</p>
+                @endforelse
             </div>
 
             <div class="card-footer" style="padding: 20px 24px; text-align: right; background: var(--bg-color); border-bottom-left-radius: 12px; border-bottom-right-radius: 12px;">

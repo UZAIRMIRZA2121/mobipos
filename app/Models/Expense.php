@@ -12,10 +12,16 @@ class Expense extends Model
         'amount',
         'expense_date',
         'description',
+        'staff_id',
     ];
 
     public function user()
     {
         return $this->belongsTo(User::class);
+    }
+
+    public function staff()
+    {
+        return $this->belongsTo(Staff::class, 'staff_id');
     }
 }

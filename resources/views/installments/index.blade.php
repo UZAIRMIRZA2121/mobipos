@@ -29,11 +29,26 @@
             padding-left: 10px;
             margin-bottom: 15px;
         }
+        /* Bottom row: four boxes in a single row on desktop */
+        .summary-col-4 {
+            flex: 0 0 25%;
+            max-width: 25%;
+            padding-right: 10px;
+            padding-left: 10px;
+            margin-bottom: 15px;
+        }
+        /* Compact the four-up cards so the amount stays on one line */
+        .summary-col-4 .card { padding: 16px !important; gap: 12px !important; }
+        .summary-col-4 .card > div:first-child { width: 44px !important; height: 44px !important; }
+        .summary-col-4 .card > div:last-child { min-width: 0; }
+        .summary-col-4 .card h4 { font-size: 16px !important; }
         @media (max-width: 992px) {
             .summary-col { flex: 0 0 50%; max-width: 50%; }
+            .summary-col-4 { flex: 0 0 50%; max-width: 50%; }
         }
         @media (max-width: 576px) {
             .summary-col { flex: 0 0 100%; max-width: 100%; }
+            .summary-col-4 { flex: 0 0 100%; max-width: 100%; }
         }
     </style>
 
@@ -47,7 +62,7 @@
                 </div>
                 <div>
                     <h4 style="margin:0; font-size: 18px; font-weight:700; color: #111827;">PKR {{ number_format($sumTotalAmount, 2) }}</h4>
-                    <p style="margin:0; font-size: 13px; color: #6b7280;">Total Amount</p>
+                    <p style="margin:0; font-size: 13px; color: #6b7280;">{{ $dateRangeActive ? 'Due This Period' : 'Total Amount' }}</p>
                 </div>
             </div>
         </div>
@@ -60,7 +75,7 @@
                 </div>
                 <div>
                     <h4 style="margin:0; font-size: 18px; font-weight:700; color: #111827;">PKR {{ number_format($sumTotalPaid, 2) }}</h4>
-                    <p style="margin:0; font-size: 13px; color: #6b7280;">Total Paid</p>
+                    <p style="margin:0; font-size: 13px; color: #6b7280;">{{ $dateRangeActive ? 'Collected This Period' : 'Total Paid' }}</p>
                 </div>
             </div>
         </div>
@@ -73,48 +88,97 @@
                 </div>
                 <div>
                     <h4 style="margin:0; font-size: 18px; font-weight:700; color: #111827;">PKR {{ number_format($sumUnpaidAmount, 2) }}</h4>
-                    <p style="margin:0; font-size: 13px; color: #6b7280;">Unpaid Amount</p>
+                    <p style="margin:0; font-size: 13px; color: #6b7280;">{{ $dateRangeActive ? 'Pending This Period' : 'Unpaid Amount' }}</p>
                 </div>
             </div>
         </div>
 
         <!-- Card 4 -->
-        <div class="summary-col">
+        <div class="summary-col-4">
             <div class="card h-100" style="border-radius: 12px; padding: 20px; display:flex; flex-direction:row; align-items:center; gap:15px; border:none; box-shadow: 0 2px 10px rgba(0,0,0,0.05);">
                 <div style="width: 50px; height: 50px; border-radius: 12px; background: #e0e7ff; color: #4338ca; display:flex; justify-content:center; align-items:center; font-size: 24px; font-weight:bold; flex-shrink: 0;">
                     $
                 </div>
                 <div>
                     <h4 style="margin:0; font-size: 18px; font-weight:700; color: #111827;">PKR {{ number_format($sumActualProfit ?? 0, 2) }}</h4>
-                    <p style="margin:0; font-size: 13px; color: #6b7280;">Actual Profit</p>
+                    <p style="margin:0; font-size: 13px; color: #6b7280;">{{ $dateRangeActive ? 'Profit Collected' : 'Actual Profit' }}</p>
                 </div>
             </div>
         </div>
 
         <!-- Card 5 -->
-        <div class="summary-col">
+        <div class="summary-col-4">
             <div class="card h-100" style="border-radius: 12px; padding: 20px; display:flex; flex-direction:row; align-items:center; gap:15px; border:none; box-shadow: 0 2px 10px rgba(0,0,0,0.05);">
                 <div style="width: 50px; height: 50px; border-radius: 12px; background: #fce7f3; color: #be185d; display:flex; justify-content:center; align-items:center; font-size: 24px; font-weight:bold; flex-shrink: 0;">
                     $
                 </div>
                 <div>
                     <h4 style="margin:0; font-size: 18px; font-weight:700; color: #111827;">PKR {{ number_format($sumPendingProfit ?? 0, 2) }}</h4>
-                    <p style="margin:0; font-size: 13px; color: #6b7280;">Pending Profit</p>
+                    <p style="margin:0; font-size: 13px; color: #6b7280;">{{ $dateRangeActive ? 'Profit Pending' : 'Pending Profit' }}</p>
                 </div>
             </div>
         </div>
 
         <!-- Card 6 -->
-        <div class="summary-col">
+        <div class="summary-col-4">
             <div class="card h-100" style="border-radius: 12px; padding: 20px; display:flex; flex-direction:row; align-items:center; gap:15px; border:none; box-shadow: 0 2px 10px rgba(0,0,0,0.05);">
                 <div style="width: 50px; height: 50px; border-radius: 12px; background: #fef9c3; color: #a16207; display:flex; justify-content:center; align-items:center; font-size: 24px; font-weight:bold; flex-shrink: 0;">
                     $
                 </div>
                 <div>
                     <h4 style="margin:0; font-size: 18px; font-weight:700; color: #111827;">PKR {{ number_format(($sumActualProfit ?? 0) + ($sumPendingProfit ?? 0), 2) }}</h4>
-                    <p style="margin:0; font-size: 13px; color: #6b7280;">Total Profit</p>
+                    <p style="margin:0; font-size: 13px; color: #6b7280;">{{ $dateRangeActive ? 'Profit (This Period)' : 'Total Profit' }}</p>
                 </div>
             </div>
+        </div>
+
+        <!-- Card 7 -->
+        <div class="summary-col-4">
+            <div class="card h-100" style="border-radius: 12px; padding: 20px; display:flex; flex-direction:row; align-items:center; gap:15px; border:none; box-shadow: 0 2px 10px rgba(0,0,0,0.05);">
+                <div style="width: 50px; height: 50px; border-radius: 12px; background: #e0f2fe; color: #0369a1; display:flex; justify-content:center; align-items:center; flex-shrink: 0;">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1v22"></path><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>
+                </div>
+                <div>
+                    <h4 style="margin:0; font-size: 18px; font-weight:700; color: #111827;">PKR {{ number_format($sumInvestment ?? 0, 2) }}</h4>
+                    <p style="margin:0; font-size: 13px; color: #6b7280;">{{ $dateRangeActive ? 'Investment (This Period)' : 'Total Investment' }}</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Date range report bar -->
+    <div class="card" style="margin-bottom:20px; padding:14px 18px;">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px 22px;">
+            <span style="display:inline-flex; align-items:center; gap:7px; font-weight:600; font-size:13px; color:#0369a1; background:#e0f2fe; padding:6px 12px; border-radius:20px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
+                {{ $isCustomRange ? '' : 'This Month · ' }}{{ \Carbon\Carbon::parse($rangeStart)->format('d M Y') }} &ndash; {{ \Carbon\Carbon::parse($rangeEnd)->format('d M Y') }}
+            </span>
+
+            <span style="display:inline-flex; align-items:center; gap:7px; font-size:14px;">
+                <span style="color:#6b7280;">Total Records:</span>
+                <strong style="color:#111827;">{{ $countTotal }}</strong>
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:7px; font-size:14px;">
+                <span style="color:#6b7280;">Due This Month:</span>
+                <strong style="color:#111827;">{{ $countDue }}</strong>
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:7px; font-size:14px;">
+                <span style="width:9px; height:9px; border-radius:50%; background:#10b981; display:inline-block;"></span>
+                <span style="color:#6b7280;">Paid:</span>
+                <strong style="color:#059669;">{{ $countCovered }}</strong>
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:7px; font-size:14px;">
+                <span style="width:9px; height:9px; border-radius:50%; background:#f59e0b; display:inline-block;"></span>
+                <span style="color:#6b7280;">Pending:</span>
+                <strong style="color:#d97706;">{{ $countPending }}</strong>
+            </span>
+            <span style="display:inline-flex; align-items:center; gap:7px; font-size:14px;">
+                <span style="color:#6b7280;">Profit:</span>
+                <strong style="color:#a16207;">PKR {{ number_format(($sumActualProfit ?? 0) + ($sumPendingProfit ?? 0), 2) }}</strong>
+            </span>
+            @if($isCustomRange)
+            <a href="{{ route('shop.installments.index') }}" style="margin-left:auto; font-size:13px; color:#0369a1; text-decoration:none; font-weight:500;">&larr; Back to this month</a>
+            @endif
         </div>
     </div>
 
@@ -123,8 +187,11 @@
             <h3 style="margin:0;">Installment Plans</h3>
             
             <div class="header-actions" style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
-                <input type="date" id="instStartDate" class="input input-sm" title="Start Date" onchange="filterInstallments()"/>
-                <input type="date" id="instEndDate" class="input input-sm" title="End Date" onchange="filterInstallments()"/>
+                <input type="date" id="instStartDate" class="input input-sm" title="Start Date" value="{{ $rangeStart }}" onchange="applyInstallmentDateFilter()"/>
+                <input type="date" id="instEndDate" class="input input-sm" title="End Date" value="{{ $rangeEnd }}" onchange="applyInstallmentDateFilter()"/>
+                @if($isCustomRange)
+                <a href="{{ route('shop.installments.index') }}" class="btn btn-sm btn-outline" title="Back to current month">This Month</a>
+                @endif
                 
                 <input type="text" id="instSearch" class="input input-sm" placeholder="Search Order/Customer..." style="width: 200px;" onkeyup="debounceFilterInstallments()"/>
                 
@@ -255,6 +322,12 @@
                                     @if(!empty($installment->customer->phone))
                                         <div style="font-size: 12px; color: #6b7280; margin-top: 2px;">{{ $installment->customer->phone }}</div>
                                     @endif
+                                    @if($installment->staff)
+                                        <div style="font-size: 11px; color: #0369a1; margin-top: 4px; display:inline-flex; align-items:center; gap:4px;">
+                                            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+                                            By {{ $installment->staff->name }}
+                                        </div>
+                                    @endif
                                 </td>
                                 <td>
                                     <div>PKR {{ number_format($installment->total_amount, 2) }}</div>
@@ -341,25 +414,33 @@
         filterInstallments();
     }
 
+    // Date range is applied server-side so the summary cards + covered/pending
+    // counts reflect only the selected period. Reload with the chosen dates.
+    function applyInstallmentDateFilter() {
+        const s = document.getElementById('instStartDate').value;
+        const e = document.getElementById('instEndDate').value;
+        // Only reload once both ends are chosen, or both cleared.
+        if ((s && !e) || (!s && e)) return;
+        const params = new URLSearchParams(window.location.search);
+        if (s) params.set('start_date', s); else params.delete('start_date');
+        if (e) params.set('end_date', e); else params.delete('end_date');
+        window.location.search = params.toString();
+    }
+
     function filterInstallments() {
+        // Date range is handled server-side (due-date based); here we only do the
+        // live search box and the This-Month status toggle on the shown rows.
         const search = document.getElementById('instSearch').value.toLowerCase();
-        const start = document.getElementById('instStartDate').value;
-        const end = document.getElementById('instEndDate').value;
         const rows = document.querySelectorAll('.installment-row');
 
         rows.forEach(row => {
             const rowSearch = row.getAttribute('data-search');
-            const rowDate = row.getAttribute('data-date');
             const rowStatus = row.getAttribute('data-month-status');
 
             let matchSearch = search === '' || rowSearch.includes(search);
             let matchStatus = currentInstStatus === null || rowStatus === currentInstStatus;
-            
-            let matchDate = true;
-            if (start && rowDate < start) matchDate = false;
-            if (end && rowDate > end) matchDate = false;
 
-            if (matchSearch && matchStatus && matchDate) {
+            if (matchSearch && matchStatus) {
                 row.style.display = '';
             } else {
                 row.style.display = 'none';

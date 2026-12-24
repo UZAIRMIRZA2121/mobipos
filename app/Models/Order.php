@@ -22,7 +22,8 @@ class Order extends Model
         'payment_method',
         'order_type',
         'is_installment',
-        'user_id'
+        'user_id',
+        'staff_id',
     ];
 
     public function items()
@@ -33,5 +34,10 @@ class Order extends Model
     public function buyer()
     {
         return $this->belongsTo(Customer::class, 'buyer_id');
+    }
+
+    public function staff()
+    {
+        return $this->belongsTo(Staff::class, 'staff_id');
     }
 }

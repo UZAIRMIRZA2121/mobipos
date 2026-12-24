@@ -22,11 +22,17 @@ class Installment extends Model
         'interest_percentage',
         'actual_price',
         'status',
+        'staff_id',
     ];
 
     public function order()
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function staff()
+    {
+        return $this->belongsTo(Staff::class, 'staff_id');
     }
 
     public function customer()
@@ -125,5 +131,59 @@ class Installment extends Model
         }
 
         return $unpaid;
+    }
+
+    /**
+     * Monthly installments whose due date falls within [$start, $end], with how
+     * much of each is covered by payments (applied oldest-first). Works for past
+     * and future due dates, so it drives a "collection month" report.
+     *
+     * @return array<int, array{due_date: Carbon, amount: float, paid: float, unpaid: float, is_paid: bool}>
+     */
+    public function scheduleInRange(Carbon $start, Carbon $end): array
+    {
+        $monthly = (float) $this->agreed_monthly_amount;
+        $financed = max(0, (float) $this->total_amount - (float) $this->down_payment);
+
+        if ($monthly <= 0 || $financed <= 0 || in_array($this->status, ['Refunded', 'Completed'])) {
+            return [];
+        }
+
+        $paymentDay = $this->payment_day ?? 10;
+        $pool = (float) $this->payments->sum('amount');
+        $scheduled = 0;
+        $result = [];
+        $guard = 0;
+
+        $cursor = $this->firstDueDate()->startOfMonth();
+        while ($scheduled < $financed - 0.5 && $guard < 600) {
+            $guard++;
+            $dueDate = $cursor->copy()->setDay(min($paymentDay, $cursor->daysInMonth))->startOfDay();
+
+            $amount = min($monthly, $financed - $scheduled);
+            $scheduled += $amount;
+
+            // Apply the oldest payments to this month first.
+            $covered = min($pool, $amount);
+            $pool -= $covered;
+
+            if ($dueDate->between($start, $end)) {
+                $result[] = [
+                    'due_date' => $dueDate->copy(),
+                    'amount' => round($amount, 2),
+                    'paid' => round($covered, 2),
+                    'unpaid' => round($amount - $covered, 2),
+                    'is_paid' => ($amount - $covered) <= 0.5,
+                ];
+            }
+
+            if ($dueDate->gt($end)) {
+                break; // every later due date is outside the window too
+            }
+
+            $cursor->addMonthNoOverflow();
+        }
+
+        return $result;
     }
 }

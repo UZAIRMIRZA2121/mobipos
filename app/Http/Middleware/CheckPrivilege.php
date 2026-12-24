@@ -37,7 +37,14 @@ class CheckPrivilege
 
         $routeName = $request->route()->getName();
 
-        if ($routeName && !$user->hasPrivilege($routeName)) {
+        // Only page routes that are listed as privileges (the sidebar sections)
+        // are gated. Sub-actions and data APIs (e.g. shop.api.*) have no
+        // privilege row, so they stay available to any signed-in staff who
+        // already passed the section's page gate.
+        $isGatedRoute = $routeName
+            && \App\Models\Privilege::where('route_name', $routeName)->exists();
+
+        if ($isGatedRoute && !$user->hasPrivilege($routeName)) {
             if ($request->wantsJson() || $request->ajax()) {
                 return response()->json(['message' => 'Unauthorized action.'], 403);
             }
