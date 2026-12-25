@@ -90,16 +90,20 @@ class ReportController extends Controller
             $tp->imei = $prod ? $prod->code : '';
         }
 
-        // 8. Expense List
+        // 8. Expense List (latest 10 only; the Total Expenses card still sums the full range)
         $expensesList = Expense::where('user_id', Auth::id())
             ->whereBetween('expense_date', [$startDateTime, $endDateTime])
             ->orderBy('expense_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->take(10)
             ->get();
 
-        // 9. Purchase Orders List
+        // 9. Purchase Orders List (latest 10 only; the Total Purchases card still sums the full range)
         $purchaseOrdersList = PurchaseOrder::where('user_id', Auth::id())
             ->whereBetween('created_at', [$startDateTime, $endDateTime])
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
+            ->take(10)
             ->get();
 
         return [
