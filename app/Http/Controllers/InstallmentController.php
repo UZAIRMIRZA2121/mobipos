@@ -13,7 +13,19 @@ class InstallmentController extends Controller
 {
     public function index(Request $request)
     {
-        $query = Installment::with(['customer', 'order.items.product', 'payments', 'staff'])->where('user_id', Auth::id())->latest();
+        // When a staff member is logged in (session staff_id is set alongside the
+        // owner's auth), they only see the installments assigned to them.
+        $staffId = session('staff_id');
+        $isStaff = (bool) $staffId;
+
+        $query = Installment::with(['customer', 'order.items.product', 'payments', 'staff'])
+            ->where('user_id', Auth::id());
+
+        if ($isStaff) {
+            $query->where('staff_id', $staffId);
+        }
+
+        $query->latest();
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -110,11 +122,17 @@ class InstallmentController extends Controller
         $countDue = $countCovered + $countPending; // installments due this period
         $countTotal = $all->count();               // total records
 
+        // Staff view: their own commission totals (only their installments).
+        $myCommissionTotal = $isStaff ? $all->sum('commission_amount') : 0;
+        $myCommissionPaid = $isStaff ? $all->where('commission_paid', true)->sum('commission_amount') : 0;
+        $myCommissionPending = $myCommissionTotal - $myCommissionPaid;
+
         return view('installments.index', compact(
             'installments', 'sumTotalAmount', 'sumTotalPaid', 'sumUnpaidAmount',
             'sumActualProfit', 'sumPendingProfit', 'sumInvestment',
             'countCovered', 'countPending', 'countDue', 'countTotal',
-            'dateRangeActive', 'isCustomRange', 'rangeStart', 'rangeEnd'
+            'dateRangeActive', 'isCustomRange', 'rangeStart', 'rangeEnd', 'isStaff',
+            'myCommissionTotal', 'myCommissionPaid', 'myCommissionPending'
         ));
     }
 

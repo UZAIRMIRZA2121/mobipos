@@ -93,6 +93,7 @@
             </div>
         </div>
 
+        @unless($isStaff)
         <!-- Card 4 -->
         <div class="summary-col-4">
             <div class="card h-100" style="border-radius: 12px; padding: 20px; display:flex; flex-direction:row; align-items:center; gap:15px; border:none; box-shadow: 0 2px 10px rgba(0,0,0,0.05);">
@@ -144,7 +145,35 @@
                 </div>
             </div>
         </div>
+        @endunless
     </div>
+
+    @if($isStaff)
+    <!-- Staff: my own commission summary (only this staff's deals) -->
+    <div style="display:flex; flex-wrap:wrap; gap:16px; margin-bottom:20px;">
+        <div class="card" style="flex:1; min-width:200px; border-radius:12px; padding:18px; display:flex; align-items:center; gap:14px; border:none; box-shadow:0 2px 10px rgba(0,0,0,0.05);">
+            <div style="width:46px; height:46px; border-radius:12px; background:#dcfce7; color:#166534; display:flex; justify-content:center; align-items:center; font-size:22px; font-weight:bold; flex-shrink:0;">%</div>
+            <div>
+                <h4 style="margin:0; font-size:18px; font-weight:700; color:#111827;">PKR {{ number_format($myCommissionTotal, 2) }}</h4>
+                <p style="margin:0; font-size:13px; color:#6b7280;">My Total Commission</p>
+            </div>
+        </div>
+        <div class="card" style="flex:1; min-width:200px; border-radius:12px; padding:18px; display:flex; align-items:center; gap:14px; border:none; box-shadow:0 2px 10px rgba(0,0,0,0.05);">
+            <div style="width:46px; height:46px; border-radius:12px; background:#dbeafe; color:#1d4ed8; display:flex; justify-content:center; align-items:center; font-size:20px; font-weight:bold; flex-shrink:0;">&#10003;</div>
+            <div>
+                <h4 style="margin:0; font-size:18px; font-weight:700; color:#111827;">PKR {{ number_format($myCommissionPaid, 2) }}</h4>
+                <p style="margin:0; font-size:13px; color:#6b7280;">Received (Paid)</p>
+            </div>
+        </div>
+        <div class="card" style="flex:1; min-width:200px; border-radius:12px; padding:18px; display:flex; align-items:center; gap:14px; border:none; box-shadow:0 2px 10px rgba(0,0,0,0.05);">
+            <div style="width:46px; height:46px; border-radius:12px; background:#fef3c7; color:#b45309; display:flex; justify-content:center; align-items:center; font-size:22px; font-weight:bold; flex-shrink:0;">!</div>
+            <div>
+                <h4 style="margin:0; font-size:18px; font-weight:700; color:#111827;">PKR {{ number_format($myCommissionPending, 2) }}</h4>
+                <p style="margin:0; font-size:13px; color:#6b7280;">Pending (To Receive)</p>
+            </div>
+        </div>
+    </div>
+    @endif
 
     <!-- Date range report bar -->
     <div class="card" style="margin-bottom:20px; padding:14px 18px;">
@@ -172,10 +201,12 @@
                 <span style="color:#6b7280;">Pending:</span>
                 <strong style="color:#d97706;">{{ $countPending }}</strong>
             </span>
+            @unless($isStaff)
             <span style="display:inline-flex; align-items:center; gap:7px; font-size:14px;">
                 <span style="color:#6b7280;">Profit:</span>
                 <strong style="color:#a16207;">PKR {{ number_format(($sumActualProfit ?? 0) + ($sumPendingProfit ?? 0), 2) }}</strong>
             </span>
+            @endunless
             @if($isCustomRange)
             <a href="{{ route('shop.installments.index') }}" style="margin-left:auto; font-size:13px; color:#0369a1; text-decoration:none; font-weight:500;">&larr; Back to this month</a>
             @endif
@@ -213,7 +244,7 @@
                             <th>Paid So Far</th>
                             <th>Remaining</th>
                             <th>Monthly Inst.</th>
-                            <th>Profit</th>
+                            @unless($isStaff)<th>Profit</th>@endunless
                             <th>Status</th>
                             <th>Next Payment</th>
                             <th>Action</th>
@@ -333,6 +364,11 @@
                                     @if(($installment->commission_amount ?? 0) > 0)
                                         <div style="font-size: 11px; color: #16a34a; margin-top: 3px;">
                                             Commission: PKR {{ number_format($installment->commission_amount, 2) }} ({{ rtrim(rtrim(number_format($installment->commission_percentage, 2), '0'), '.') }}%)
+                                            @if($installment->commission_paid)
+                                                <span class="badge badge-success" style="font-size:9px; vertical-align:middle;">Paid</span>
+                                            @else
+                                                <span class="badge badge-warning" style="font-size:9px; vertical-align:middle;">Unpaid</span>
+                                            @endif
                                         </div>
                                     @endif
                                 </td>
@@ -347,6 +383,7 @@
                                 <td>PKR {{ number_format($totalPaid, 2) }}</td>
                                 <td>PKR {{ number_format($remaining, 2) }}</td>
                                 <td>PKR {{ number_format($installment->agreed_monthly_amount, 2) }}</td>
+                                @unless($isStaff)
                                 <td>
                                     <div>Act: PKR {{ number_format($installment->actual_profit ?? 0, 2) }}</div>
                                     <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">Pend: PKR {{ number_format($installment->pending_profit ?? 0, 2) }}</div>
@@ -357,6 +394,7 @@
                                         </div>
                                     @endif
                                 </td>
+                                @endunless
                                 <td>
                                     <span class="badge {{ $installment->status === 'Completed' ? 'badge-success' : ($installment->status === 'Refunded' ? 'badge-danger' : 'badge-warning') }}">
                                         {{ $installment->status }}
@@ -394,7 +432,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="11" class="text-center">No installment plans found.</td>
+                                <td colspan="{{ $isStaff ? 10 : 11 }}" class="text-center">No installment plans found.</td>
                             </tr>
                         @endforelse
                     </tbody>
