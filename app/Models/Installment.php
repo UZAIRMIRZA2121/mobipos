@@ -23,6 +23,15 @@ class Installment extends Model
         'actual_price',
         'status',
         'staff_id',
+        'commission_percentage',
+        'commission_amount',
+        'commission_paid',
+        'commission_paid_at',
+    ];
+
+    protected $casts = [
+        'commission_paid' => 'boolean',
+        'commission_paid_at' => 'datetime',
     ];
 
     public function order()

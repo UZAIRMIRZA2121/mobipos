@@ -371,9 +371,21 @@ class OrderController extends Controller
                 $instStartAfter = \App\Models\Installment::parseStartAfterMonths($request->installment_start_after_months)
                     ?? \App\Models\Installment::suggestStartAfterMonths(now(), $instPaymentDay);
 
+                // "Assign To": who earns the commission. Defaults to the logged-in
+                // staff (session) when not chosen; validated against this owner's staff.
+                $assignStaffId = $request->installment_assign_staff_id ?: session('staff_id');
+                if ($assignStaffId && !\App\Models\Staff::where('user_id', \Illuminate\Support\Facades\Auth::id())->where('id', $assignStaffId)->exists()) {
+                    $assignStaffId = session('staff_id');
+                }
+
+                // Commission is a per-deal percentage of the installment total,
+                // recomputed server-side so the saved amount can be trusted.
+                $commissionPct = max(0, (float) ($request->installment_commission_percentage ?? 0));
+                $commissionAmount = round(((float) $request->total) * $commissionPct / 100, 2);
+
                 $installment = \App\Models\Installment::create([
                     'user_id' => \Illuminate\Support\Facades\Auth::id(),
-                    'staff_id' => session('staff_id'),
+                    'staff_id' => $assignStaffId ?: null,
                     'order_id' => $order->id,
                     'customer_id' => $request->buyer_id,
                     'total_amount' => $request->total,
@@ -383,6 +395,8 @@ class OrderController extends Controller
                     'start_after_months' => $instStartAfter,
                     'interest_percentage' => $request->installment_interest_percentage ?? 0,
                     'actual_price' => $request->installment_actual_price ?? 0,
+                    'commission_percentage' => $commissionPct,
+                    'commission_amount' => $commissionAmount,
                     'status' => 'Active'
                 ]);
 

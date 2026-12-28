@@ -23,6 +23,7 @@ class StoreNavigation
             ['route' => 'shop.pos.index',             'label' => 'POS / Billing',    'group' => 'Sales',     'types' => 'all'],
             ['route' => 'shop.sales.index',           'label' => 'Sales History',    'group' => 'Sales',     'types' => 'all'],
             ['route' => 'shop.installments.index',    'label' => 'Installments',     'group' => 'Sales',     'types' => ['mobile']],
+            ['route' => 'shop.commissions',           'label' => 'Staff Commissions','group' => 'Sales',     'types' => ['mobile']],
             ['route' => 'shop.expenses.index',        'label' => 'Expenses',         'group' => 'Sales',     'types' => 'all'],
 
             ['route' => 'shop.categories.index',      'label' => 'Categories',       'group' => 'Inventory', 'types' => 'all'],

@@ -63,6 +63,12 @@
         Installments
       </a>
       @endif
+      @if((!Auth::user()->storeSetting || Auth::user()->storeSetting->business_type === 'mobile') && Auth::user()->hasPrivilege('shop.commissions'))
+      <a class="nav-item {{ request()->routeIs('shop.commissions') ? 'active' : '' }}" href="{{ route('shop.commissions') }}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/></svg>
+        Staff Commissions
+      </a>
+      @endif
       @if(Auth::user()->hasPrivilege('shop.expenses.index'))
       <a class="nav-item {{ request()->routeIs('shop.expenses.index') ? 'active' : '' }}" href="{{ route('shop.expenses.index') }}">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M12 12h.01"/><path d="M17 12h.01"/><path d="M7 12h.01"/></svg>

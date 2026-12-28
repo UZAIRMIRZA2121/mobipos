@@ -309,7 +309,9 @@
                                     'payment_day' => $installment->payment_day,
                                     'start_after_months' => $installment->start_after_months ?? 1,
                                     'created_at' => $installment->created_at->format('Y-m-d'),
-                                    'calculation_method' => $installment->order->installment_calculation_method ?? 'method1'
+                                    'calculation_method' => $installment->order->installment_calculation_method ?? 'method1',
+                                    'staff_id' => $installment->staff_id,
+                                    'commission_percentage' => $installment->commission_percentage,
                                 ];
                             @endphp
                             <tr class="installment-row" 
@@ -328,6 +330,11 @@
                                             By {{ $installment->staff->name }}
                                         </div>
                                     @endif
+                                    @if(($installment->commission_amount ?? 0) > 0)
+                                        <div style="font-size: 11px; color: #16a34a; margin-top: 3px;">
+                                            Commission: PKR {{ number_format($installment->commission_amount, 2) }} ({{ rtrim(rtrim(number_format($installment->commission_percentage, 2), '0'), '.') }}%)
+                                        </div>
+                                    @endif
                                 </td>
                                 <td>
                                     <div>PKR {{ number_format($installment->total_amount, 2) }}</div>
@@ -343,6 +350,12 @@
                                 <td>
                                     <div>Act: PKR {{ number_format($installment->actual_profit ?? 0, 2) }}</div>
                                     <div style="font-size: 11px; color: #6b7280; margin-top: 2px;">Pend: PKR {{ number_format($installment->pending_profit ?? 0, 2) }}</div>
+                                    @if(($installment->commission_amount ?? 0) > 0)
+                                        <div style="font-size: 10px; color: #9ca3af; margin-top: 3px; border-top:1px dashed #e5e7eb; padding-top:3px;">
+                                            Gross: PKR {{ number_format($installment->gross_profit ?? 0, 2) }}<br>
+                                            &minus; Commission: PKR {{ number_format($installment->commission_amount, 2) }}
+                                        </div>
+                                    @endif
                                 </td>
                                 <td>
                                     <span class="badge {{ $installment->status === 'Completed' ? 'badge-success' : ($installment->status === 'Refunded' ? 'badge-danger' : 'badge-warning') }}">
@@ -502,8 +515,10 @@
         document.getElementById('newInstAdvance').value = 0;
         document.getElementById('newInstMonths').value = 1;
         document.getElementById('newInstPaymentDay').value = 10;
+        document.getElementById('newInstAssignTo').value = '';
+        document.getElementById('newInstCommissionPct').value = 0;
         fillInstallmentStartSelect('newInstStartAfter', null, 10, 'auto');
-        
+
         calcNewInstallment();
 
         document.getElementById('newInstallmentModal').classList.remove('hidden');
@@ -606,6 +621,17 @@
             document.getElementById('newInstRemaining').value = (total - advance).toFixed(2);
             document.getElementById('newInstMonthlyAmount').value = ((total - advance) / months).toFixed(2);
         }
+
+        calcNewInstCommission();
+    }
+
+    // Live preview: commission = percentage x the installment total.
+    function calcNewInstCommission() {
+        const preview = document.getElementById('newInstCommissionPreview');
+        if (!preview) return;
+        const total = parseFloat(document.getElementById('newInstTotal').value || 0);
+        const pct = parseFloat(document.getElementById('newInstCommissionPct')?.value || 0);
+        preview.textContent = 'PKR ' + (total * (pct / 100)).toFixed(2);
     }
 
     async function submitNewInstallment() {
@@ -649,6 +675,8 @@
             installment_interest_percentage: percentage,
             installment_actual_price: base_price,
             installment_calculation_method: calc_method,
+            installment_assign_staff_id: document.getElementById('newInstAssignTo')?.value || null,
+            installment_commission_percentage: parseFloat(document.getElementById('newInstCommissionPct')?.value || 0),
             items: [{
                 product_id: prodId,
                 qty: 1,
@@ -733,6 +761,9 @@
     });
 </script>
 
+@php
+    $assignStaffList = \App\Models\Staff::where('user_id', auth()->id())->orderBy('name')->get(['id', 'name']);
+@endphp
 <!-- New Installment Modal -->
 <div class="modal-overlay hidden" id="newInstallmentModal">
   <div class="modal modal-lg">
@@ -829,6 +860,25 @@
         <label>Installment Start</label>
         <select id="newInstStartAfter" class="input"></select>
         <small style="color:#6b7280;">First monthly installment date</small>
+      </div>
+
+      <div style="width: 100%; padding: 0 10px; margin: 5px 0 12px;">
+        <div style="border-top: 1px dashed var(--border); padding-top: 12px; font-weight: 600; color: var(--text-dark); font-size: 13px;">Staff & Commission</div>
+      </div>
+      <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
+        <label>Assign To</label>
+        <select id="newInstAssignTo" class="input">
+          <option value="">Owner (myself)</option>
+          @foreach($assignStaffList as $staff)
+            <option value="{{ $staff->id }}">{{ $staff->name }}</option>
+          @endforeach
+        </select>
+        <small style="color:#6b7280;">Who earns the commission on this deal</small>
+      </div>
+      <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
+        <label>Commission (%)</label>
+        <input type="number" id="newInstCommissionPct" class="input" value="0" min="0" step="0.01" oninput="calcNewInstCommission()">
+        <small style="color:#6b7280;">Commission: <span id="newInstCommissionPreview">PKR 0.00</span> (of total)</small>
       </div>
     </div>
     <div class="modal-footer">
@@ -928,6 +978,25 @@
         <select id="editInstStartAfter" class="input"></select>
         <small style="color:#6b7280;">First monthly installment date (counted from the plan date)</small>
       </div>
+
+      <div style="width: 100%; padding: 0 10px; margin: 5px 0 12px;">
+        <div style="border-top: 1px dashed var(--border); padding-top: 12px; font-weight: 600; color: var(--text-dark); font-size: 13px;">Staff & Commission</div>
+      </div>
+      <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
+        <label>Assign To</label>
+        <select id="editInstAssignTo" class="input">
+          <option value="">Owner (myself)</option>
+          @foreach($assignStaffList as $staff)
+            <option value="{{ $staff->id }}">{{ $staff->name }}</option>
+          @endforeach
+        </select>
+        <small style="color:#6b7280;">Who earns the commission on this deal</small>
+      </div>
+      <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
+        <label>Commission (%)</label>
+        <input type="number" id="editInstCommissionPct" class="input" value="0" min="0" step="0.01" oninput="calcEditInstCommission()">
+        <small style="color:#6b7280;">Commission: <span id="editInstCommissionPreview">PKR 0.00</span> (of total)</small>
+      </div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-ghost" onclick="closeEditInstallmentModal()">Cancel</button>
@@ -965,8 +1034,10 @@
         document.getElementById('editInstMonths').value = data.months;
         document.getElementById('editInstPaymentDay').value = data.payment_day;
         document.getElementById('editInstCreatedAt').value = data.created_at;
+        document.getElementById('editInstAssignTo').value = data.staff_id ? String(data.staff_id) : '';
+        document.getElementById('editInstCommissionPct').value = data.commission_percentage || 0;
         fillInstallmentStartSelect('editInstStartAfter', data.created_at, data.payment_day, data.start_after_months || 1);
-        
+
         calcEditInstallment();
         document.getElementById('editInstallmentModal').classList.remove('hidden');
     }
@@ -1026,6 +1097,16 @@
             document.getElementById('editInstRemaining').value = (total - advance).toFixed(2);
             document.getElementById('editInstMonthlyAmount').value = ((total - advance) / months).toFixed(2);
         }
+
+        calcEditInstCommission();
+    }
+
+    function calcEditInstCommission() {
+        const preview = document.getElementById('editInstCommissionPreview');
+        if (!preview) return;
+        const total = parseFloat(document.getElementById('editInstTotal').value || 0);
+        const pct = parseFloat(document.getElementById('editInstCommissionPct')?.value || 0);
+        preview.textContent = 'PKR ' + (total * (pct / 100)).toFixed(2);
     }
 
     function closeEditInstallmentModal() {
@@ -1046,7 +1127,9 @@
             payment_day: paymentDay,
             start_after_months: parseInt(document.getElementById('editInstStartAfter').value) || null,
             calculation_method: calc_method,
-            total_amount: total
+            total_amount: total,
+            assign_staff_id: document.getElementById('editInstAssignTo')?.value || null,
+            commission_percentage: parseFloat(document.getElementById('editInstCommissionPct')?.value || 0)
         };
 
         const btn = document.getElementById('btnSubmitEditInst');

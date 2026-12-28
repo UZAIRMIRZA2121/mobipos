@@ -199,6 +199,8 @@ Route::middleware(['auth', 'role:shop,staff', 'check.privilege'])->prefix('shop'
     Route::get('/settings/print', [App\Http\Controllers\InvoiceSettingController::class, 'index'])->name('settings.print');
 
     // Installments
+    Route::get('/commissions', [App\Http\Controllers\InstallmentController::class, 'commissions'])->name('commissions');
+    Route::post('/commissions/{id}/toggle-paid', [App\Http\Controllers\InstallmentController::class, 'toggleCommissionPaid'])->name('commissions.togglePaid');
     Route::get('/installments', [App\Http\Controllers\InstallmentController::class, 'index'])->name('installments.index');
     Route::get('/installments/{id}', [App\Http\Controllers\InstallmentController::class, 'show'])->name('installments.show');
     Route::get('/installments/{id}/print', [App\Http\Controllers\InstallmentController::class, 'print'])->name('installments.print');

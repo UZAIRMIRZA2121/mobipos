@@ -35,11 +35,16 @@ class InstallmentController extends Controller
                 return $item->buy_price * $item->qty;
             }) : 0;
 
-            $expectedProfit = $installment->total_amount - $totalCost;
+            // Gross profit is sale minus buy cost. The staff commission is a fixed
+            // cost of the deal (earned upfront), so NET profit subtracts it too and
+            // every downstream figure (row + period totals) uses the net margin.
+            $grossProfit = $installment->total_amount - $totalCost;
+            $expectedProfit = $grossProfit - ($installment->commission_amount ?? 0);
             $totalPaid = $installment->down_payment + $installment->payments->sum('amount');
             $profitMargin = $installment->total_amount > 0 ? ($expectedProfit / $installment->total_amount) : 0;
 
             $installment->cost_total = $totalCost;
+            $installment->gross_profit = $grossProfit;
             $installment->profit_margin = $profitMargin;
             $installment->actual_profit = $totalPaid * $profitMargin;
             $installment->pending_profit = $expectedProfit - ($totalPaid * $profitMargin);
@@ -111,6 +116,85 @@ class InstallmentController extends Controller
             'countCovered', 'countPending', 'countDue', 'countTotal',
             'dateRangeActive', 'isCustomRange', 'rangeStart', 'rangeEnd'
         ));
+    }
+
+    /**
+     * Per-staff commission report. Each installment carries a fixed commission
+     * (percentage x total_amount) credited to its assigned staff. Groups those by
+     * staff, with an optional created_at date range.
+     */
+    public function commissions(Request $request)
+    {
+        $query = Installment::with(['staff', 'customer'])
+            ->where('user_id', Auth::id())
+            ->where('commission_amount', '>', 0);
+
+        $isRange = $request->filled('start_date') && $request->filled('end_date');
+        if ($isRange) {
+            $start = \Illuminate\Support\Carbon::parse($request->input('start_date'))->startOfDay();
+            $end = \Illuminate\Support\Carbon::parse($request->input('end_date'))->endOfDay();
+            $query->whereBetween('created_at', [$start, $end]);
+        }
+
+        $installments = $query->latest()->get();
+
+        $groups = [];
+        foreach ($installments as $inst) {
+            $key = $inst->staff_id ?: 0;
+            if (!isset($groups[$key])) {
+                $groups[$key] = [
+                    'staff_name' => $inst->staff->name ?? 'Owner (unassigned)',
+                    'count' => 0,
+                    'total_commission' => 0,
+                    'paid_commission' => 0,
+                    'pending_commission' => 0,
+                    'total_sales' => 0,
+                    'installments' => [],
+                ];
+            }
+            $groups[$key]['count']++;
+            $groups[$key]['total_commission'] += $inst->commission_amount;
+            if ($inst->commission_paid) {
+                $groups[$key]['paid_commission'] += $inst->commission_amount;
+            } else {
+                $groups[$key]['pending_commission'] += $inst->commission_amount;
+            }
+            $groups[$key]['total_sales'] += $inst->total_amount;
+            $groups[$key]['installments'][] = $inst;
+        }
+
+        uasort($groups, fn ($a, $b) => $b['total_commission'] <=> $a['total_commission']);
+
+        $grandTotal = array_sum(array_column($groups, 'total_commission'));
+        $grandPaid = array_sum(array_column($groups, 'paid_commission'));
+        $grandPending = array_sum(array_column($groups, 'pending_commission'));
+
+        return view('installments.commissions', [
+            'groups' => $groups,
+            'grandTotal' => $grandTotal,
+            'grandPaid' => $grandPaid,
+            'grandPending' => $grandPending,
+            'isRange' => $isRange,
+            'startDate' => $request->input('start_date'),
+            'endDate' => $request->input('end_date'),
+        ]);
+    }
+
+    /**
+     * Toggle whether an installment's commission has been paid out to the staff.
+     * Commission is earned upfront at deal creation; this only records the payout.
+     */
+    public function toggleCommissionPaid($id)
+    {
+        $installment = Installment::where('user_id', Auth::id())->findOrFail($id);
+
+        $installment->commission_paid = ! $installment->commission_paid;
+        $installment->commission_paid_at = $installment->commission_paid ? now() : null;
+        $installment->save();
+
+        return back()->with('success', $installment->commission_paid
+            ? 'Commission marked as paid.'
+            : 'Commission marked as unpaid.');
     }
 
     public function show($id)
@@ -234,6 +318,20 @@ class InstallmentController extends Controller
             'payment_day' => $request->payment_day,
             'start_after_months' => Installment::parseStartAfterMonths($request->start_after_months),
         ], fn ($value) => $value !== null));
+
+        // "Assign To" + commission (handled apart from array_filter so that
+        // selecting the Owner clears staff_id to null). Commission is a per-deal
+        // percentage of the total, recomputed server-side.
+        $assignStaffId = $request->input('assign_staff_id') ?: null;
+        if ($assignStaffId && !\App\Models\Staff::where('user_id', Auth::id())->where('id', $assignStaffId)->exists()) {
+            $assignStaffId = null;
+        }
+        $commissionPct = max(0, (float) $request->input('commission_percentage', 0));
+        $installment->update([
+            'staff_id' => $assignStaffId,
+            'commission_percentage' => $commissionPct,
+            'commission_amount' => round(((float) $total) * $commissionPct / 100, 2),
+        ]);
 
         if ($installment->order) {
             $installment->order->update([
