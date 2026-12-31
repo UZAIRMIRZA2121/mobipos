@@ -316,7 +316,7 @@ class InstallmentController extends Controller
             'start_after_months' => 'nullable|integer|in:1,2'
         ]);
 
-        $basePrice = $installment->actual_price;
+        $basePrice = $request->has('actual_price') ? (float) $request->actual_price : (float) $installment->actual_price;
         $interest = $request->interest_percentage;
         $total = $request->has('total_amount') ? $request->total_amount : ($basePrice + ($basePrice * ($interest / 100)));
         
@@ -331,6 +331,7 @@ class InstallmentController extends Controller
 
         $installment->update(array_filter([
             'interest_percentage' => $interest,
+            'actual_price' => $basePrice,
             'total_amount' => $total,
             'agreed_monthly_amount' => $monthlyAmount,
             'payment_day' => $request->payment_day,
@@ -339,16 +340,17 @@ class InstallmentController extends Controller
 
         // "Assign To" + commission (handled apart from array_filter so that
         // selecting the Owner clears staff_id to null). Commission is a per-deal
-        // percentage of the total, recomputed server-side.
+        // percentage of the PROFIT (markup) = total - base, recomputed server-side.
         $assignStaffId = $request->input('assign_staff_id') ?: null;
         if ($assignStaffId && !\App\Models\Staff::where('user_id', Auth::id())->where('id', $assignStaffId)->exists()) {
             $assignStaffId = null;
         }
         $commissionPct = max(0, (float) $request->input('commission_percentage', 0));
+        $commissionProfit = max(0, (float) $total - (float) $basePrice);
         $installment->update([
             'staff_id' => $assignStaffId,
             'commission_percentage' => $commissionPct,
-            'commission_amount' => round(((float) $total) * $commissionPct / 100, 2),
+            'commission_amount' => round($commissionProfit * $commissionPct / 100, 2),
         ]);
 
         if ($installment->order) {

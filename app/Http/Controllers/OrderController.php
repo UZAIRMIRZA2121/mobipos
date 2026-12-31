@@ -378,10 +378,11 @@ class OrderController extends Controller
                     $assignStaffId = session('staff_id');
                 }
 
-                // Commission is a per-deal percentage of the installment total,
-                // recomputed server-side so the saved amount can be trusted.
+                // Commission is a per-deal percentage of the PROFIT (markup) =
+                // total - base price, recomputed server-side so it can be trusted.
                 $commissionPct = max(0, (float) ($request->installment_commission_percentage ?? 0));
-                $commissionAmount = round(((float) $request->total) * $commissionPct / 100, 2);
+                $commissionProfit = max(0, (float) $request->total - (float) ($request->installment_actual_price ?? 0));
+                $commissionAmount = round($commissionProfit * $commissionPct / 100, 2);
 
                 $installment = \App\Models\Installment::create([
                     'user_id' => \Illuminate\Support\Facades\Auth::id(),

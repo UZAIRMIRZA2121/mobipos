@@ -668,8 +668,10 @@
         const preview = document.getElementById('newInstCommissionPreview');
         if (!preview) return;
         const total = parseFloat(document.getElementById('newInstTotal').value || 0);
+        const base = parseFloat(document.getElementById('newInstBasePrice').value || 0);
+        const profit = Math.max(0, total - base);
         const pct = parseFloat(document.getElementById('newInstCommissionPct')?.value || 0);
-        preview.textContent = 'PKR ' + (total * (pct / 100)).toFixed(2);
+        preview.textContent = 'PKR ' + (profit * (pct / 100)).toFixed(2);
     }
 
     async function submitNewInstallment() {
@@ -916,7 +918,7 @@
       <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
         <label>Commission (%)</label>
         <input type="number" id="newInstCommissionPct" class="input" value="0" min="0" step="0.01" oninput="calcNewInstCommission()">
-        <small style="color:#6b7280;">Commission: <span id="newInstCommissionPreview">PKR 0.00</span> (of total)</small>
+        <small style="color:#6b7280;">Commission: <span id="newInstCommissionPreview">PKR 0.00</span> (of profit / markup)</small>
       </div>
     </div>
     <div class="modal-footer">
@@ -1033,7 +1035,7 @@
       <div class="form-group" style="width: 50%; padding: 0 10px; margin-bottom: 15px;">
         <label>Commission (%)</label>
         <input type="number" id="editInstCommissionPct" class="input" value="0" min="0" step="0.01" oninput="calcEditInstCommission()">
-        <small style="color:#6b7280;">Commission: <span id="editInstCommissionPreview">PKR 0.00</span> (of total)</small>
+        <small style="color:#6b7280;">Commission: <span id="editInstCommissionPreview">PKR 0.00</span> (of profit / markup)</small>
       </div>
     </div>
     <div class="modal-footer">
@@ -1143,8 +1145,10 @@
         const preview = document.getElementById('editInstCommissionPreview');
         if (!preview) return;
         const total = parseFloat(document.getElementById('editInstTotal').value || 0);
+        const base = parseFloat(document.getElementById('editInstBasePrice').value || 0);
+        const profit = Math.max(0, total - base);
         const pct = parseFloat(document.getElementById('editInstCommissionPct')?.value || 0);
-        preview.textContent = 'PKR ' + (total * (pct / 100)).toFixed(2);
+        preview.textContent = 'PKR ' + (profit * (pct / 100)).toFixed(2);
     }
 
     function closeEditInstallmentModal() {
@@ -1158,7 +1162,8 @@
         const paymentDay = document.getElementById('editInstPaymentDay').value;
         const calc_method = document.querySelector('input[name="editInstCalcMethod"]:checked') ? document.querySelector('input[name="editInstCalcMethod"]:checked').value : 'method1';
         const total = document.getElementById('editInstTotal').value;
-        
+        const basePrice = document.getElementById('editInstBasePrice').value;
+
         const payload = {
             interest_percentage: interest,
             installment_months: months,
@@ -1166,6 +1171,7 @@
             start_after_months: parseInt(document.getElementById('editInstStartAfter').value) || null,
             calculation_method: calc_method,
             total_amount: total,
+            actual_price: basePrice,
             assign_staff_id: document.getElementById('editInstAssignTo')?.value || null,
             commission_percentage: parseFloat(document.getElementById('editInstCommissionPct')?.value || 0)
         };
