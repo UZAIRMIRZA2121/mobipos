@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Installment;
 use App\Models\InstallmentPayment;
 use App\Models\CustomerLedger;
+use App\Models\CommissionPayout;
+use App\Models\Staff;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -123,9 +125,13 @@ class InstallmentController extends Controller
         $countTotal = $all->count();               // total records
 
         // Staff view: their own commission totals (only their installments).
+        // "Received" is the sum of payouts recorded against this staff (partial
+        // payments allowed), so pending = earned - received.
         $myCommissionTotal = $isStaff ? $all->sum('commission_amount') : 0;
-        $myCommissionPaid = $isStaff ? $all->where('commission_paid', true)->sum('commission_amount') : 0;
-        $myCommissionPending = $myCommissionTotal - $myCommissionPaid;
+        $myCommissionPaid = $isStaff
+            ? (float) CommissionPayout::where('user_id', Auth::id())->where('staff_id', $staffId)->sum('amount')
+            : 0;
+        $myCommissionPending = max(0, $myCommissionTotal - $myCommissionPaid);
 
         return view('installments.index', compact(
             'installments', 'sumTotalAmount', 'sumTotalPaid', 'sumUnpaidAmount',
@@ -143,45 +149,65 @@ class InstallmentController extends Controller
      */
     public function commissions(Request $request)
     {
-        $query = Installment::with(['staff', 'customer'])
-            ->where('user_id', Auth::id())
-            ->where('commission_amount', '>', 0);
+        $ownerId = Auth::id();
 
-        $isRange = $request->filled('start_date') && $request->filled('end_date');
-        if ($isRange) {
-            $start = \Illuminate\Support\Carbon::parse($request->input('start_date'))->startOfDay();
-            $end = \Illuminate\Support\Carbon::parse($request->input('end_date'))->endOfDay();
-            $query->whereBetween('created_at', [$start, $end]);
+        // Every commission-bearing installment (all-time) — the earned side, and
+        // the per-deal breakdown. Totals/paid/pending are always all-time so the
+        // report doubles as a settlement sheet ("what do I still owe each staff").
+        $allInst = Installment::with(['staff', 'customer'])
+            ->where('user_id', $ownerId)
+            ->where('commission_amount', '>', 0)
+            ->latest()->get();
+
+        // Partial payouts already made, grouped by staff.
+        $payouts = CommissionPayout::where('user_id', $ownerId)
+            ->orderByDesc('paid_at')->orderByDesc('id')->get();
+        $paidByStaff = [];
+        $payoutsByStaff = [];
+        foreach ($payouts as $p) {
+            $k = $p->staff_id ?: 0;
+            $paidByStaff[$k] = ($paidByStaff[$k] ?? 0) + (float) $p->amount;
+            $payoutsByStaff[$k][] = $p;
         }
 
-        $installments = $query->latest()->get();
+        // Optional date range filters ONLY the per-deal breakdown list, never the
+        // settlement totals (which stay all-time).
+        $isRange = $request->filled('start_date') && $request->filled('end_date');
+        $rangeStart = $isRange ? \Illuminate\Support\Carbon::parse($request->input('start_date'))->startOfDay() : null;
+        $rangeEnd = $isRange ? \Illuminate\Support\Carbon::parse($request->input('end_date'))->endOfDay() : null;
 
         $groups = [];
-        foreach ($installments as $inst) {
+        foreach ($allInst as $inst) {
             $key = $inst->staff_id ?: 0;
             if (!isset($groups[$key])) {
                 $groups[$key] = [
+                    'staff_id' => $inst->staff_id,
                     'staff_name' => $inst->staff->name ?? 'Owner (unassigned)',
                     'count' => 0,
                     'total_commission' => 0,
-                    'paid_commission' => 0,
+                    'paid_commission' => $paidByStaff[$key] ?? 0,
                     'pending_commission' => 0,
                     'total_sales' => 0,
                     'installments' => [],
+                    'payouts' => $payoutsByStaff[$key] ?? [],
                 ];
             }
             $groups[$key]['count']++;
             $groups[$key]['total_commission'] += $inst->commission_amount;
-            if ($inst->commission_paid) {
-                $groups[$key]['paid_commission'] += $inst->commission_amount;
-            } else {
-                $groups[$key]['pending_commission'] += $inst->commission_amount;
-            }
             $groups[$key]['total_sales'] += $inst->total_amount;
-            $groups[$key]['installments'][] = $inst;
+
+            if (!$isRange || ($inst->created_at >= $rangeStart && $inst->created_at <= $rangeEnd)) {
+                $groups[$key]['installments'][] = $inst;
+            }
         }
 
-        uasort($groups, fn ($a, $b) => $b['total_commission'] <=> $a['total_commission']);
+        foreach ($groups as $key => &$g) {
+            $g['pending_commission'] = max(0, $g['total_commission'] - $g['paid_commission']);
+        }
+        unset($g);
+
+        // Most pending first — the staff still owed the most sits at the top.
+        uasort($groups, fn ($a, $b) => $b['pending_commission'] <=> $a['pending_commission']);
 
         $grandTotal = array_sum(array_column($groups, 'total_commission'));
         $grandPaid = array_sum(array_column($groups, 'paid_commission'));
@@ -199,20 +225,58 @@ class InstallmentController extends Controller
     }
 
     /**
-     * Toggle whether an installment's commission has been paid out to the staff.
-     * Commission is earned upfront at deal creation; this only records the payout.
+     * Record a (partial or full) commission payment to a staff member. Payments
+     * go against the staff's running balance, capped so the total paid never
+     * exceeds the total commission earned.
      */
-    public function toggleCommissionPaid($id)
+    public function storePayout(Request $request)
     {
-        $installment = Installment::where('user_id', Auth::id())->findOrFail($id);
+        $request->validate([
+            'staff_id' => 'required|integer',
+            'amount' => 'required|numeric|min:0.01',
+            'paid_at' => 'nullable|date',
+            'note' => 'nullable|string|max:255',
+        ]);
 
-        $installment->commission_paid = ! $installment->commission_paid;
-        $installment->commission_paid_at = $installment->commission_paid ? now() : null;
-        $installment->save();
+        $ownerId = Auth::id();
 
-        return back()->with('success', $installment->commission_paid
-            ? 'Commission marked as paid.'
-            : 'Commission marked as unpaid.');
+        if (!Staff::where('user_id', $ownerId)->where('id', $request->staff_id)->exists()) {
+            return back()->with('error', 'Invalid staff member.');
+        }
+
+        $earned = (float) Installment::where('user_id', $ownerId)
+            ->where('staff_id', $request->staff_id)->sum('commission_amount');
+        $paid = (float) CommissionPayout::where('user_id', $ownerId)
+            ->where('staff_id', $request->staff_id)->sum('amount');
+        $pending = $earned - $paid;
+
+        $amount = round((float) $request->amount, 2);
+        if ($amount > $pending + 0.01) {
+            return back()->with('error', 'Amount (PKR ' . number_format($amount, 2)
+                . ') is more than the pending commission (PKR ' . number_format(max(0, $pending), 2) . ').');
+        }
+
+        CommissionPayout::create([
+            'user_id' => $ownerId,
+            'staff_id' => $request->staff_id,
+            'amount' => $amount,
+            'note' => $request->note,
+            'paid_at' => $request->paid_at ?: now(),
+        ]);
+
+        return back()->with('success', 'Payment of PKR ' . number_format($amount, 2) . ' recorded.');
+    }
+
+    /**
+     * Remove a commission payout entry (undo a mistaken payment).
+     */
+    public function destroyPayout($id)
+    {
+        $payout = CommissionPayout::where('user_id', Auth::id())->findOrFail($id);
+        $amount = $payout->amount;
+        $payout->delete();
+
+        return back()->with('success', 'Payment entry of PKR ' . number_format($amount, 2) . ' removed.');
     }
 
     public function show($id)

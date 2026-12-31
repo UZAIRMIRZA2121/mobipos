@@ -364,11 +364,6 @@
                                     @if(($installment->commission_amount ?? 0) > 0)
                                         <div style="font-size: 11px; color: #16a34a; margin-top: 3px;">
                                             Commission: PKR {{ number_format($installment->commission_amount, 2) }} ({{ rtrim(rtrim(number_format($installment->commission_percentage, 2), '0'), '.') }}%)
-                                            @if($installment->commission_paid)
-                                                <span class="badge badge-success" style="font-size:9px; vertical-align:middle;">Paid</span>
-                                            @else
-                                                <span class="badge badge-warning" style="font-size:9px; vertical-align:middle;">Unpaid</span>
-                                            @endif
                                         </div>
                                     @endif
                                 </td>
